@@ -3,466 +3,337 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=0">
-  <title>RDX AUTHORITY | Master Admin Control</title>
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <title>RDX KING HOST | Admin Control Center</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/4.1.1/animate.min.css"/>
   <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
   <style>
-    @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap');
+    @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
     :root {
-      --bg: #05060a; --card: rgba(18, 22, 34, 0.9); --border: rgba(0, 229, 255, 0.16);
-      --accent: #00e5ff; --purple: #7b61ff; --green: #10b981; --red: #ef4444;
-      --warn: #f59e0b; --text: #f3f6ff; --muted: #8e98b3;
+      --bg: #050505;
+      --card: rgba(20, 22, 29, 0.86);
+      --border: rgba(255, 255, 255, 0.08);
+      --accent: #007aff;
+      --success: #30d158;
+      --danger: #ff453a;
+      --text-main: #ffffff;
+      --text-dim: #9ea3ae;
     }
-    * { box-sizing: border-box; }
+    * { box-sizing: border-box; outline: none; }
     body {
-      margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; color: var(--text);
-      background: radial-gradient(circle at top left, rgba(0,229,255,0.12), transparent 40%),
-                  radial-gradient(circle at bottom right, rgba(123,97,255,0.14), transparent 45%), var(--bg);
-      min-height: 100vh; padding-bottom: 50px;
+      margin: 0;
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      background: var(--bg);
+      color: var(--text-main);
+      min-height: 100vh;
     }
     .topbar {
-      position: sticky; top: 0; z-index: 100; backdrop-filter: blur(18px);
-      background: rgba(8, 10, 18, 0.85); border-bottom: 1px solid var(--border);
-      padding: 14px 18px; display: flex; flex-wrap: wrap; gap: 10px;
-      align-items: center; justify-content: space-between;
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 16px 22px;
+      background: rgba(10, 12, 16, 0.92);
+      backdrop-filter: blur(16px);
+      border-bottom: 1px solid var(--border);
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-badge {
+      width: 42px; height: 42px; border-radius: 12px;
+      background: linear-gradient(135deg, #007aff, #5856d6);
+      display: flex; align-items: center; justify-content: center; font-size: 18px;
     }
     .brand h1 { margin: 0; font-size: 18px; font-weight: 800; }
-    .brand span { font-size: 11px; color: var(--accent); }
-    .container { max-width: 980px; margin: auto; padding: 18px; }
-
+    .brand p { margin: 2px 0 0; font-size: 12px; color: var(--text-dim); }
+    .top-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
     .btn {
-      border: 0; border-radius: 11px; padding: 9px 14px; font-weight: 700; font-size: 12px;
-      color: #fff; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 6px;
-      background: linear-gradient(135deg, var(--purple), var(--accent));
+      border: 1px solid var(--border);
+      background: rgba(255,255,255,0.06);
+      color: #fff;
+      padding: 10px 14px;
+      border-radius: 12px;
+      font-weight: 700;
+      font-size: 12px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      text-decoration: none;
     }
-    .btn-sm { padding: 6px 10px; font-size: 11px; border-radius: 9px; }
-    .btn-ghost { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12); }
-    .btn-ok { background: rgba(16,185,129,0.16); color: #6ee7b7; border: 1px solid rgba(16,185,129,0.35); }
-    .btn-warn { background: rgba(245,158,11,0.16); color: #fcd34d; border: 1px solid rgba(245,158,11,0.35); }
-    .btn-red { background: rgba(239,68,68,0.16); color: #fca5a5; border: 1px solid rgba(239,68,68,0.35); }
-
-    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 16px; }
-    .stat-card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 14px; }
-    .stat-card small { font-size: 10px; color: var(--muted); text-transform: uppercase; font-weight: 700; }
-    .stat-card .num { font-size: 20px; font-weight: 800; margin-top: 6px; display: block; }
-
-    .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
-    .tab {
-      padding: 9px 14px; border-radius: 11px; border: 1px solid var(--border);
-      background: rgba(255,255,255,0.04); color: var(--muted); font-weight: 700; font-size: 12px; cursor: pointer;
+    .btn-primary { background: var(--accent); border-color: transparent; }
+    .btn-success { background: rgba(48,209,88,0.16); color: var(--success); border-color: rgba(48,209,88,0.35); }
+    .btn-danger { background: rgba(255,69,58,0.16); color: var(--danger); border-color: rgba(255,69,58,0.35); }
+    .container { max-width: 1360px; margin: 0 auto; padding: 22px; }
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 14px;
+      margin-bottom: 22px;
     }
-    .tab.active { background: rgba(0,229,255,0.16); color: #fff; border-color: var(--accent); }
-
-    .section { display: none; }
-    .section.active { display: block; }
-
-    .card { background: var(--card); border: 1px solid var(--border); border-radius: 18px; padding: 16px; margin-bottom: 12px; }
-    .badge { padding: 3px 8px; border-radius: 99px; font-size: 10px; font-weight: 800; text-transform: uppercase; }
-    .b-ok { background: rgba(16,185,129,0.16); color: #6ee7b7; }
-    .b-off { background: rgba(239,68,68,0.16); color: #fca5a5; }
-    .b-lim { background: rgba(0,229,255,0.15); color: var(--accent); }
-
-    input, textarea, select {
-      width: 100%; padding: 10px 12px; border-radius: 11px; border: 1px solid rgba(255,255,255,0.14);
-      background: rgba(7, 9, 15, 0.92); color: #fff; font-size: 13px; margin-top: 6px;
+    .stat-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 16px;
     }
-    label { display: block; font-size: 12px; color: var(--muted); margin-top: 10px; font-weight: 600; }
-    code { background: rgba(255,255,255,0.08); padding: 2px 6px; border-radius: 6px; color: #7dd3fc; }
-    .actions-row { display: flex; gap: 7px; flex-wrap: wrap; margin-top: 12px; }
+    .stat-label { font-size: 11px; color: var(--text-dim); text-transform: uppercase; font-weight: 700; }
+    .stat-val { font-size: 24px; font-weight: 800; margin-top: 6px; }
+    .tabs { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 18px; }
+    .tab-btn {
+      padding: 10px 16px; border-radius: 12px; border: 1px solid var(--border);
+      background: rgba(255,255,255,0.04); color: var(--text-dim); font-weight: 700; font-size: 13px; cursor: pointer;
+    }
+    .tab-btn.active { background: var(--accent); color: #fff; border-color: transparent; }
+    .panel-card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 20px; padding: 18px; margin-bottom: 20px;
+    }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; min-width: 820px; }
+    th, td { padding: 12px 10px; border-bottom: 1px solid var(--border); text-align: left; font-size: 13px; vertical-align: middle; }
+    th { color: var(--text-dim); font-size: 11px; text-transform: uppercase; }
+    .badge { padding: 4px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; display: inline-block; }
+    .badge-on { background: rgba(48,209,88,0.16); color: var(--success); }
+    .badge-off { background: rgba(255,69,58,0.16); color: var(--danger); }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; }
+    input {
+      width: 100%; padding: 11px 13px; border-radius: 12px;
+      border: 1px solid var(--border); background: rgba(255,255,255,0.05); color: #fff; font-size: 13px; margin-bottom: 12px;
+    }
+    label { display: block; font-size: 11px; font-weight: 700; color: var(--text-dim); text-transform: uppercase; margin-bottom: 6px; }
   </style>
 </head>
 <body>
-
-<div class="topbar">
-  <div class="brand">
-    <h1>RDX AUTHORITY</h1>
-    <span>@itzrdxking • Full Site & Node Control</span>
-  </div>
-  <div style="display:flex; gap:8px; flex-wrap:wrap;">
-    <button class="btn btn-sm btn-ghost" id="maintBtn" onclick="toggleMaintenance()">Maintenance: OFF</button>
-    <button class="btn btn-sm" onclick="openCreateUser()"><i class="fa-solid fa-user-plus"></i> New User</button>
-    <a class="btn btn-sm btn-ghost" href="/logout"><i class="fa-solid fa-right-from-bracket"></i></a>
-  </div>
-</div>
-
-<div class="container">
-  <div class="stats-grid">
-    <div class="stat-card"><small>Active Nodes</small><span class="num" id="stActive">0 Online</span></div>
-    <div class="stat-card"><small>Total Servers</small><span class="num" id="stServers">0</span></div>
-    <div class="stat-card"><small>Total Users</small><span class="num" id="stUsers">0</span></div>
-    <div class="stat-card"><small>CPU / RAM</small><span class="num" id="stSys">0% / 0%</span></div>
-  </div>
-
-  <!-- Gmail से Server Limit बढ़ाने / सेट करने का Box -->
-  <div class="card">
-    <h3 style="margin:0 0 6px; font-size:15px;"><i class="fa-solid fa-envelope-circle-check" style="color:var(--accent)"></i> Increase / Set Server Limit by Gmail</h3>
-    <div style="display:grid; grid-template-columns: 2fr 1fr auto; gap:10px; align-items:end;">
+  <div class="topbar">
+    <div class="brand">
+      <div class="brand-badge"><i class="fa-solid fa-crown"></i></div>
       <div>
-        <label style="margin-top:0;">User Gmail Address</label>
-        <input id="gmailTarget" type="email" placeholder="user@gmail.com">
+        <h1>RDX KING HOST ADMIN</h1>
+        <p>Full Control Panel • @itzrdxking</p>
       </div>
-      <div>
-        <label style="margin-top:0;">New Server Limit</label>
-        <input id="gmailLimit" type="number" min="0" value="3">
-      </div>
-      <button class="btn" onclick="setLimitByGmail()"><i class="fa-solid fa-check"></i> Update Limit</button>
+    </div>
+    <div class="top-actions">
+      <button id="maintToggleBtn" class="btn btn-danger" onclick="toggleMaintenance()">
+        <i class="fa-solid fa-screwdriver-wrench"></i> Maintenance: OFF
+      </button>
+      <a href="/logout" class="btn"><i class="fa-solid fa-right-from-bracket"></i> Logout</a>
     </div>
   </div>
 
-  <div class="tabs">
-    <button class="tab active" onclick="switchSec('servers', this)">All Servers (Full Details)</button>
-    <button class="tab" onclick="switchSec('users', this)">Users (Full Details)</button>
-    <button class="tab" onclick="switchSec('controls', this)">Admin Login & Site Controls</button>
-    <button class="tab" onclick="switchSec('tickets', this)">Tickets</button>
-  </div>
-
-  <!-- ALL SERVERS FULL LIST -->
-  <div class="section active" id="sec-servers">
-    <div class="card" style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
-      <input id="srvSearch" placeholder="Search server name, folder, username, email..." oninput="renderServers()" style="flex:1; min-width:200px; margin:0;">
-      <button class="btn btn-sm btn-ghost" onclick="togglePass()"><i class="fa-solid fa-eye"></i> <span id="passLbl">Show Passwords</span></button>
-      <button class="btn btn-sm btn-ghost" onclick="loadAll()">Refresh</button>
+  <div class="container">
+    <div class="stats-grid">
+      <div class="stat-card"><div class="stat-label">Total Users</div><div class="stat-val" id="statUsers">0</div></div>
+      <div class="stat-card"><div class="stat-label">Total Servers</div><div class="stat-val" id="statServers">0</div></div>
+      <div class="stat-card"><div class="stat-label">Active Nodes</div><div class="stat-val" id="statActive">0</div></div>
+      <div class="stat-card"><div class="stat-label">CPU / RAM</div><div class="stat-val" id="statSys">0% / 0%</div></div>
     </div>
-    <div id="serversContainer"></div>
-  </div>
 
-  <!-- USERS FULL LIST -->
-  <div class="section" id="sec-users">
-    <div class="card">
-      <input id="usrSearch" placeholder="Search user name, username, email..." oninput="renderUsers()" style="margin:0;">
+    <div class="tabs">
+      <button class="tab-btn active" onclick="switchTab('servers', this)">All Servers</button>
+      <button class="tab-btn" onclick="switchTab('users', this)">Users & Limit</button>
+      <button class="tab-btn" onclick="switchTab('settings', this)">Admin Credentials</button>
     </div>
-    <div id="usersContainer"></div>
-  </div>
 
-  <!-- ADMIN CREDENTIALS & SITE CONTROLS -->
-  <div class="section" id="sec-controls">
-    <div class="card">
-      <h3 style="margin:0 0 8px; font-size:15px;"><i class="fa-solid fa-key" style="color:var(--accent)"></i> Change Admin Username & Password</h3>
-      <label>New Admin Username</label>
-      <input id="admNewUser" type="text" placeholder="Enter new admin username">
-      <label>New Admin Password</label>
-      <input id="admNewPass" type="password" placeholder="Enter new admin password">
-      <label>Confirm New Password</label>
-      <input id="admConfirmPass" type="password" placeholder="Confirm new admin password">
-      <div class="actions-row">
-        <button class="btn" onclick="changeAdminCreds()"><i class="fa-solid fa-shield-halved"></i> Update Admin Credentials</button>
+    <div id="tab-servers" class="panel-card">
+      <h3 style="margin-top:0;">All Hosted Servers</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Server</th>
+              <th>Owner</th>
+              <th>Email / Password</th>
+              <th>Status</th>
+              <th>Uptime / CPU / RAM</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="serversTbody"></tbody>
+        </table>
       </div>
     </div>
 
-    <div class="card">
-      <h3 style="margin:0 0 8px; font-size:15px;">Global Announcement Popup</h3>
-      <label>Title</label>
-      <input id="popTitle" placeholder="Important Notice">
-      <label>Message</label>
-      <textarea id="popMsg" rows="3" placeholder="Enter popup announcement..."></textarea>
-      <label><input type="checkbox" id="popShow" style="width:auto; margin-right:6px;"> Show Popup to Users</label>
-      <div class="actions-row"><button class="btn" onclick="savePopup()">Save Popup</button></div>
+    <div id="tab-users" class="panel-card" style="display:none;">
+      <h3 style="margin-top:0;">Update User Server Limit (By Gmail)</h3>
+      <div class="grid-2" style="margin-bottom:18px;">
+        <div>
+          <label>User Gmail Address</label>
+          <input type="email" id="limitEmail" placeholder="user@example.com">
+        </div>
+        <div>
+          <label>New Server Limit</label>
+          <input type="number" id="limitValue" min="0" placeholder="3">
+        </div>
+      </div>
+      <button class="btn btn-primary" onclick="updateLimitByGmail()"><i class="fa-solid fa-envelope"></i> Save Limit via Gmail</button>
+
+      <hr style="border-color:var(--border); margin:22px 0;">
+      <h3 style="margin-top:0;">Registered Users</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>User</th>
+              <th>Email</th>
+              <th>Limit</th>
+              <th>Servers</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="usersTbody"></tbody>
+        </table>
+      </div>
     </div>
 
-    <div class="card">
-      <h3 style="margin:0 0 8px; font-size:15px;">Send Direct Warning / Notice to User</h3>
-      <label>User ID</label>
-      <input id="warnUid" type="number" placeholder="e.g. 1">
-      <label>Warning Message</label>
-      <textarea id="warnMsg" rows="2" placeholder="Message for user..."></textarea>
-      <div class="actions-row"><button class="btn btn-warn" onclick="sendWarn()">Send Warning</button></div>
+    <div id="tab-settings" class="panel-card" style="display:none;">
+      <h3 style="margin-top:0;">Change Admin Credentials</h3>
+      <div class="grid-2">
+        <div>
+          <label>New Admin Username</label>
+          <input type="text" id="newAdminUser" placeholder="New username">
+        </div>
+        <div>
+          <label>New Admin Password</label>
+          <input type="password" id="newAdminPass" placeholder="New password">
+        </div>
+      </div>
+      <button class="btn btn-primary" onclick="changeAdminCreds()">Update Credentials</button>
     </div>
   </div>
 
-  <!-- TICKETS -->
-  <div class="section" id="sec-tickets">
-    <div id="ticketsContainer" class="card" style="color:var(--muted);">Loading tickets...</div>
-  </div>
-</div>
+  <script>
+    let maintenanceEnabled = false;
 
-<script>
-let usersData = [];
-let serversData = [];
-let showPass = false;
+    function switchTab(tab, btn) {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById('tab-servers').style.display = tab === 'servers' ? 'block' : 'none';
+      document.getElementById('tab-users').style.display = tab === 'users' ? 'block' : 'none';
+      document.getElementById('tab-settings').style.display = tab === 'settings' ? 'block' : 'none';
+    }
 
-function switchSec(name, btn) {
-  document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
-  document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
-  btn.classList.add('active');
-  document.getElementById('sec-' + name).classList.add('active');
-  if (name === 'tickets') loadTickets();
-}
+    function renderMaintBtn() {
+      const btn = document.getElementById('maintToggleBtn');
+      if (maintenanceEnabled) {
+        btn.className = 'btn btn-success';
+        btn.innerHTML = '<i class="fa-solid fa-screwdriver-wrench"></i> Maintenance: ON';
+      } else {
+        btn.className = 'btn btn-danger';
+        btn.innerHTML = '<i class="fa-solid fa-screwdriver-wrench"></i> Maintenance: OFF';
+      }
+    }
 
-function togglePass() {
-  showPass = !showPass;
-  document.getElementById('passLbl').innerText = showPass ? 'Hide Passwords' : 'Show Passwords';
-  renderServers();
-  renderUsers();
-}
+    async function toggleMaintenance() {
+      const nextState = !maintenanceEnabled;
+      const res = await fetch('/admin/maintenance', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled: nextState })
+      });
+      const data = await res.json();
+      if (data.status === 'success') {
+        maintenanceEnabled = !!data.maintenance_mode;
+        renderMaintBtn();
+        Swal.fire({ icon: 'success', title: maintenanceEnabled ? 'Maintenance ON' : 'Maintenance OFF', background: '#1c1c1e', color: '#fff', timer: 1200, showConfirmButton: false });
+      }
+    }
 
-async function loadAll() {
-  try {
-    const [stRes, srvRes] = await Promise.all([fetch('/admin/stats'), fetch('/admin/all-servers')]);
-    const st = await stRes.json();
-    const srv = await srvRes.json();
+    async function loadStats() {
+      const res = await fetch('/admin/stats');
+      if (!res.ok) return;
+      const data = await res.json();
+      maintenanceEnabled = !!data.maintenance_mode;
+      renderMaintBtn();
+      document.getElementById('statUsers').textContent = (data.users || []).length;
+      document.getElementById('statServers').textContent = data.total_servers ?? 0;
+      document.getElementById('statActive').textContent = data.active_nodes ?? 0;
+      document.getElementById('statSys').textContent = `${data.sys_cpu || '0%'} / ${data.sys_ram || '0%'}`;
 
-    usersData = st.users || [];
-    serversData = srv.servers || [];
+      const utb = document.getElementById('usersTbody');
+      utb.innerHTML = (data.users || []).map(u => `
+        <tr>
+          <td>#${u.id}</td>
+          <td>${u.fname || ''} ${u.lname || ''} (@${u.username || '-'})</td>
+          <td>${u.email || '-'}</td>
+          <td>${u.server_limit}</td>
+          <td>${u.srv_count} (${u.active_srvs} online)</td>
+          <td>
+            <a class="btn" href="/admin/manage-user/${u.id}">Manage</a>
+            <button class="btn btn-danger" onclick="deleteUser(${u.id})">Delete</button>
+          </td>
+        </tr>
+      `).join('');
+    }
 
-    document.getElementById('stActive').innerText = `${st.active_nodes ?? 0} Online`;
-    document.getElementById('stServers').innerText = st.total_servers ?? 0;
-    document.getElementById('stUsers').innerText = usersData.length;
-    document.getElementById('stSys').innerText = `${st.sys_cpu || '0%'} / ${st.sys_ram || '0%'}`;
+    async function loadServers() {
+      const res = await fetch('/admin/all-servers');
+      if (!res.ok) return;
+      const data = await res.json();
+      const stb = document.getElementById('serversTbody');
+      stb.innerHTML = (data.servers || []).map(s => `
+        <tr>
+          <td><strong>${s.name}</strong><br><small style="color:var(--text-dim)">${s.folder}</small></td>
+          <td>${s.owner_name} (@${s.username})</td>
+          <td>${s.email}<br><small style="color:var(--text-dim)">${s.password}</small></td>
+          <td><span class="badge ${s.online ? 'badge-on' : 'badge-off'}">${s.online ? 'Online' : 'Offline'}</span></td>
+          <td>${s.uptime} • ${s.cpu} • ${s.ram}</td>
+          <td>
+            <a class="btn" href="/admin/files/${s.folder}">Files</a>
+            <button class="btn btn-danger" onclick="deleteServer(${s.server_id})">Delete</button>
+          </td>
+        </tr>
+      `).join('');
+    }
 
-    const mOn = !!st.maintenance_mode;
-    const mBtn = document.getElementById('maintBtn');
-    mBtn.innerText = `Maintenance: ${mOn ? 'ON' : 'OFF'}`;
-    mBtn.className = `btn btn-sm ${mOn ? 'btn-red' : 'btn-ghost'}`;
+    async function updateLimitByGmail() {
+      const email = document.getElementById('limitEmail').value.trim();
+      const limit = document.getElementById('limitValue').value;
+      const res = await fetch('/admin/user/update', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, limit })
+      });
+      const data = await res.json();
+      Swal.fire({ icon: data.status === 'success' ? 'success' : 'error', title: data.msg || 'Done', background: '#1c1c1e', color: '#fff' });
+      loadStats();
+    }
 
-    renderServers();
-    renderUsers();
-  } catch (e) {
-    console.error(e);
-  }
-}
+    async function changeAdminCreds() {
+      const username = document.getElementById('newAdminUser').value.trim();
+      const password = document.getElementById('newAdminPass').value;
+      const res = await fetch('/admin/change-credentials', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password })
+      });
+      const data = await res.json();
+      Swal.fire({ icon: data.status === 'success' ? 'success' : 'error', title: data.msg || 'Updated', background: '#1c1c1e', color: '#fff' });
+    }
 
-function renderServers() {
-  const q = (document.getElementById('srvSearch')?.value || '').toLowerCase();
-  const list = serversData.filter(s =>
-    (s.name || '').toLowerCase().includes(q) ||
-    (s.folder || '').toLowerCase().includes(q) ||
-    (s.username || '').toLowerCase().includes(q) ||
-    (s.email || '').toLowerCase().includes(q) ||
-    (s.owner_name || '').toLowerCase().includes(q)
-  );
-  const box = document.getElementById('serversContainer');
-  if (!list.length) {
-    box.innerHTML = `<div class="card" style="color:var(--muted);">No servers created yet.</div>`;
-    return;
-  }
-  box.innerHTML = list.map(s => {
-    const pwd = showPass ? (s.password || '-') : '••••••••';
-    return `
-      <div class="card">
-        <div style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
-          <div>
-            <strong style="font-size:15px;">#${s.server_id} — ${s.name}</strong>
-            <span class="badge ${s.online ? 'b-ok' : 'b-off'}" style="margin-left:8px;">${s.online ? 'ONLINE' : 'OFFLINE'}</span>
-            <span class="badge b-lim" style="margin-left:4px;">${s.status}</span>
-          </div>
-          <small style="color:var(--muted);">Uptime: ${s.uptime}</small>
-        </div>
-        <div style="margin-top:10px; font-size:12px; color:#cbd5e1; line-height:1.65;">
-          <div><strong>Folder:</strong> <code>${s.folder}</code> | <strong>Startup:</strong> <code>${s.startup}</code> | <strong>PID:</strong> <code>${s.pid || 'None'}</code> | <strong>CPU/RAM:</strong> <code>${s.cpu} / ${s.ram}</code></div>
-          <div><strong>Owner:</strong> ${s.owner_name} (UID: <code>#${s.user_id || '-'}</code>) | <strong>Role:</strong> <code>${s.user_role}</code> | <strong>User Limit:</strong> <code>${s.server_limit}</code></div>
-          <div><strong>Username:</strong> <code>${s.username}</code> | <strong>Email:</strong> <code>${s.email}</code> | <strong>Password:</strong> <code>${pwd}</code></div>
-        </div>
-        <div class="actions-row">
-          <button class="btn btn-sm btn-ok" onclick="srvAction('${s.folder}','start')"><i class="fa-solid fa-play"></i> Start</button>
-          <button class="btn btn-sm btn-warn" onclick="srvAction('${s.folder}','restart')"><i class="fa-solid fa-rotate"></i> Restart</button>
-          <button class="btn btn-sm btn-red" onclick="srvAction('${s.folder}','stop')"><i class="fa-solid fa-stop"></i> Stop</button>
-          <a class="btn btn-sm btn-ghost" href="/admin/files/${s.folder}"><i class="fa-solid fa-folder"></i> Files</a>
-          <button class="btn btn-sm btn-red" onclick="delServer(${s.server_id})"><i class="fa-solid fa-trash"></i> Delete</button>
-        </div>
-      </div>
-    `;
-  }).join('');
-}
+    async function deleteServer(sid) {
+      await fetch(`/admin/delete-server/${sid}`, { method: 'POST' });
+      loadServers();
+      loadStats();
+    }
 
-function renderUsers() {
-  const q = (document.getElementById('usrSearch')?.value || '').toLowerCase();
-  const list = usersData.filter(u =>
-    (u.fname || '').toLowerCase().includes(q) ||
-    (u.username || '').toLowerCase().includes(q) ||
-    (u.email || '').toLowerCase().includes(q)
-  );
-  const box = document.getElementById('usersContainer');
-  if (!list.length) {
-    box.innerHTML = `<div class="card" style="color:var(--muted);">No users found.</div>`;
-    return;
-  }
-  box.innerHTML = list.map(u => {
-    const pwd = showPass ? (u.password || '-') : '••••••••';
-    return `
-      <div class="card">
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <div>
-            <strong>${u.fname || 'User'} ${u.lname || ''}</strong> <small style="color:var(--muted)">(#${u.id})</small>
-            <span class="badge ${u.status === 'active' ? 'b-ok' : 'b-off'}" style="margin-left:6px;">${u.status}</span>
-            <span class="badge b-lim">Limit: ${u.server_limit}</span>
-          </div>
-          <small style="color:var(--muted);">Servers: ${u.active_srvs}/${u.srv_count}</small>
-        </div>
-        <div style="margin-top:8px; font-size:12px; color:#cbd5e1; line-height:1.6;">
-          <div><strong>Username:</strong> <code>${u.username || '-'}</code> | <strong>Email:</strong> <code>${u.email || '-'}</code></div>
-          <div><strong>Password:</strong> <code>${pwd}</code> | <strong>Role:</strong> <code>${u.role || 'free'}</code></div>
-        </div>
-        <div class="actions-row">
-          <button class="btn btn-sm btn-ghost" onclick="quickEmailFill('${u.email || ''}', ${(u.server_limit || 1) + 1})">+1 Limit by Gmail</button>
-          <a class="btn btn-sm btn-ok" href="/admin/manage-user/${u.id}">Manage Servers</a>
-          <a class="btn btn-sm btn-ghost" href="/admin/login-as/${u.id}">Login As</a>
-          <button class="btn btn-sm btn-warn" onclick="toggleBan(${u.id}, '${u.status}')">${u.status === 'banned' ? 'Unban' : 'Ban'}</button>
-          <button class="btn btn-sm btn-red" onclick="delUser(${u.id})">Delete</button>
-        </div>
-      </div>
-    `;
-  }).join('');
-}
+    async function deleteUser(uid) {
+      await fetch(`/admin/delete-user/${uid}`, { method: 'POST' });
+      loadUsersAndRefresh();
+    }
 
-function quickEmailFill(email, nextLimit) {
-  document.getElementById('gmailTarget').value = email;
-  document.getElementById('gmailLimit').value = nextLimit;
-  window.scrollTo({ top: 0, behavior: 'smooth' });
-}
+    function loadUsersAndRefresh() {
+      loadStats();
+      loadServers();
+    }
 
-async function setLimitByGmail() {
-  const email = (document.getElementById('gmailTarget').value || '').trim();
-  const limit = parseInt(document.getElementById('gmailLimit').value, 10);
-  if (!email || isNaN(limit)) return Swal.fire('Error', 'Enter valid Gmail and server limit', 'error');
-
-  const res = await fetch('/admin/user/update', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, limit })
-  });
-  const d = await res.json();
-  if (d.status === 'success') {
-    Swal.fire({ toast: true, position: 'top', icon: 'success', title: d.msg || 'Limit updated', showConfirmButton: false, timer: 1600 });
-    loadAll();
-  } else {
-    Swal.fire('Error', d.msg || 'User not found', 'error');
-  }
-}
-
-async function changeAdminCreds() {
-  const username = (document.getElementById('admNewUser').value || '').trim();
-  const password = document.getElementById('admNewPass').value || '';
-  const confirmPass = document.getElementById('admConfirmPass').value || '';
-
-  if (!username || !password) return Swal.fire('Error', 'New username aur password dono bharna zaroori hai.', 'error');
-  if (password !== confirmPass) return Swal.fire('Error', 'Password aur Confirm Password match nahi kar rahe!', 'error');
-
-  const res = await fetch('/admin/change-credentials', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username, password })
-  });
-  const d = await res.json();
-  if (d.status === 'success') {
-    document.getElementById('admNewUser').value = '';
-    document.getElementById('admNewPass').value = '';
-    document.getElementById('admConfirmPass').value = '';
-    Swal.fire({ icon: 'success', title: 'Updated!', text: d.msg, background: '#121622', color: '#fff' });
-  } else {
-    Swal.fire('Error', d.msg || 'Update failed', 'error');
-  }
-}
-
-async function toggleMaintenance() {
-  const cur = document.getElementById('maintBtn').innerText.includes('ON');
-  await fetch('/admin/maintenance', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ enabled: !cur })
-  });
-  loadAll();
-}
-
-async function openCreateUser() {
-  const { value: v } = await Swal.fire({
-    title: 'Create New User',
-    background: '#121622', color: '#fff',
-    html: `
-      <input id="cu-name" class="swal2-input" placeholder="Full Name">
-      <input id="cu-user" class="swal2-input" placeholder="Username">
-      <input id="cu-email" class="swal2-input" placeholder="Email (Gmail)">
-      <input id="cu-pass" class="swal2-input" type="password" placeholder="Password">
-      <input id="cu-lim" class="swal2-input" type="number" min="1" value="1" placeholder="Server Limit">
-    `,
-    preConfirm: () => ({
-      name: document.getElementById('cu-name').value,
-      username: document.getElementById('cu-user').value,
-      email: document.getElementById('cu-email').value,
-      pass: document.getElementById('cu-pass').value,
-      limit: document.getElementById('cu-lim').value
-    })
-  });
-  if (v && v.email && v.pass) {
-    await fetch('/admin/create-user', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(v)
-    });
-    loadAll();
-  }
-}
-
-async function toggleBan(uid, cur) {
-  const next = cur === 'banned' ? 'active' : 'banned';
-  await fetch('/admin/user/update', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ user_id: uid, status: next })
-  });
-  loadAll();
-}
-
-async function delUser(uid) {
-  const c = await Swal.fire({ title: 'Delete User?', icon: 'warning', showCancelButton: true, background: '#121622', color: '#fff' });
-  if (c.isConfirmed) {
-    await fetch(`/admin/delete-user/${uid}`, { method: 'POST' });
-    loadAll();
-  }
-}
-
-async function srvAction(folder, act) {
-  await fetch(`/server/action/${folder}/${act}`, { method: 'POST' });
-  setTimeout(loadAll, 700);
-}
-
-async function delServer(sid) {
-  const c = await Swal.fire({ title: 'Delete Server?', icon: 'warning', showCancelButton: true, background: '#121622', color: '#fff' });
-  if (c.isConfirmed) {
-    await fetch(`/admin/delete-server/${sid}`, { method: 'POST' });
-    loadAll();
-  }
-}
-
-async function savePopup() {
-  const fd = new FormData();
-  fd.append('title', document.getElementById('popTitle').value);
-  fd.append('msg', document.getElementById('popMsg').value);
-  fd.append('show', document.getElementById('popShow').checked ? 'true' : 'false');
-  await fetch('/admin/set-popup', { method: 'POST', body: fd });
-  Swal.fire({ toast: true, position: 'top', icon: 'success', title: 'Popup Saved', showConfirmButton: false, timer: 1400 });
-}
-
-async function sendWarn() {
-  const uid = document.getElementById('warnUid').value;
-  const msg = document.getElementById('warnMsg').value;
-  await fetch('/admin/send-warning', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ user_id: uid, message: msg })
-  });
-  Swal.fire({ toast: true, position: 'top', icon: 'success', title: 'Warning Sent', showConfirmButton: false, timer: 1400 });
-}
-
-async function loadTickets() {
-  const res = await fetch('/admin/tickets');
-  const d = await res.json();
-  const rows = d.tickets || [];
-  const box = document.getElementById('ticketsContainer');
-  if (!rows.length) {
-    box.innerHTML = 'No tickets submitted yet.';
-    return;
-  }
-  box.innerHTML = rows.map(t => `
-    <div style="padding:10px; border-bottom:1px solid rgba(255,255,255,0.08);">
-      <strong>#${t.id} — ${t.subject}</strong> <span class="badge b-lim">${t.status}</span>
-      <p style="margin:6px 0 0; color:#cbd5e1; font-size:12px;">${t.message}</p>
-    </div>
-  `).join('');
-}
-
-loadAll();
-setInterval(loadAll, 5000);
-</script>
+    loadStats();
+    loadServers();
+    setInterval(loadUsersAndRefresh, 5000);
+  </script>
 </body>
 </html>
