@@ -4,3 +4,6 @@ psutil
 werkzeug
 eventlet
 gunicorn
+requests
+python-telegram-bot
+pyTelegramBotAPI
