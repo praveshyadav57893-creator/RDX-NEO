@@ -855,7 +855,7 @@ def create_app():
         if not args or args[0] not in ("pip", "ls", "pwd", "echo", "python3"):
             with open(log_file_path, "a") as f_log:
                 f_log.write(f"\n[{now}] 🛡️ Command not allowed: {cmd}\n")
-            return jsonify({"status": "blocked", "msg": "Only safe commands (pip, ls, pwd, echo) allowed"})
+            return jsonify({"status": "blocked", "msg": "Only safe commands (pip, ls, pwd, echo, python3) allowed"})
 
         if any(a.startswith("/") or ".." in a for a in args[1:]):
             return jsonify({"status": "blocked", "msg": "Unsafe path argument blocked"})
@@ -890,12 +890,12 @@ def create_app():
                 except Exception:
                     pass
             startup_file = secure_filename(srv_data["startup"] if srv_data and srv_data["startup"] else "main.py") or "main.py"
-            f_log = open(log_file_path, "a")
-            f_log.write(f"\n[{now}] 🚀 Instance {act.upper()}ED Successfully\n")
-            f_log.flush()
-            proc = subprocess.Popen(
-                ["python3", startup_file], cwd=path, stdout=f_log, stderr=f_log, preexec_fn=os.setsid
-            )
+            with open(log_file_path, "a") as f_log:
+                f_log.write(f"\n[{now}] 🚀 Instance {act.upper()}ED Successfully\n")
+                f_log.flush()
+                proc = subprocess.Popen(
+                    ["python3", startup_file], cwd=path, stdout=f_log, stderr=f_log, preexec_fn=os.setsid
+                )
             running_procs[folder], start_times[folder] = proc, time.time()
             db.execute("UPDATE servers SET pid=? WHERE folder=?", (proc.pid, folder))
             db.commit()
