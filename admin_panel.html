@@ -10,16 +10,9 @@
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap');
     :root {
-      --bg: #05060a;
-      --card: rgba(18, 22, 34, 0.88);
-      --border: rgba(0, 229, 255, 0.16);
-      --accent: #00e5ff;
-      --purple: #7b61ff;
-      --green: #10b981;
-      --red: #ef4444;
-      --warn: #f59e0b;
-      --text: #f3f6ff;
-      --muted: #8e98b3;
+      --bg: #05060a; --card: rgba(18, 22, 34, 0.9); --border: rgba(0, 229, 255, 0.16);
+      --accent: #00e5ff; --purple: #7b61ff; --green: #10b981; --red: #ef4444;
+      --warn: #f59e0b; --text: #f3f6ff; --muted: #8e98b3;
     }
     * { box-sizing: border-box; }
     body {
@@ -30,7 +23,7 @@
     }
     .topbar {
       position: sticky; top: 0; z-index: 100; backdrop-filter: blur(18px);
-      background: rgba(8, 10, 18, 0.82); border-bottom: 1px solid var(--border);
+      background: rgba(8, 10, 18, 0.85); border-bottom: 1px solid var(--border);
       padding: 14px 18px; display: flex; flex-wrap: wrap; gap: 10px;
       align-items: center; justify-content: space-between;
     }
@@ -107,7 +100,7 @@
     <div style="display:grid; grid-template-columns: 2fr 1fr auto; gap:10px; align-items:end;">
       <div>
         <label style="margin-top:0;">User Gmail Address</label>
-        <input id="gmailTarget" type="email" placeholder="user@example.com">
+        <input id="gmailTarget" type="email" placeholder="user@gmail.com">
       </div>
       <div>
         <label style="margin-top:0;">New Server Limit</label>
@@ -120,7 +113,7 @@
   <div class="tabs">
     <button class="tab active" onclick="switchSec('servers', this)">All Servers (Full Details)</button>
     <button class="tab" onclick="switchSec('users', this)">Users (Full Details)</button>
-    <button class="tab" onclick="switchSec('controls', this)">Site Controls & Popup</button>
+    <button class="tab" onclick="switchSec('controls', this)">Admin Login & Site Controls</button>
     <button class="tab" onclick="switchSec('tickets', this)">Tickets</button>
   </div>
 
@@ -142,8 +135,21 @@
     <div id="usersContainer"></div>
   </div>
 
-  <!-- SITE CONTROLS -->
+  <!-- ADMIN CREDENTIALS & SITE CONTROLS -->
   <div class="section" id="sec-controls">
+    <div class="card">
+      <h3 style="margin:0 0 8px; font-size:15px;"><i class="fa-solid fa-key" style="color:var(--accent)"></i> Change Admin Username & Password</h3>
+      <label>New Admin Username</label>
+      <input id="admNewUser" type="text" placeholder="Enter new admin username">
+      <label>New Admin Password</label>
+      <input id="admNewPass" type="password" placeholder="Enter new admin password">
+      <label>Confirm New Password</label>
+      <input id="admConfirmPass" type="password" placeholder="Confirm new admin password">
+      <div class="actions-row">
+        <button class="btn" onclick="changeAdminCreds()"><i class="fa-solid fa-shield-halved"></i> Update Admin Credentials</button>
+      </div>
+    </div>
+
     <div class="card">
       <h3 style="margin:0 0 8px; font-size:15px;">Global Announcement Popup</h3>
       <label>Title</label>
@@ -187,6 +193,7 @@ function togglePass() {
   showPass = !showPass;
   document.getElementById('passLbl').innerText = showPass ? 'Hide Passwords' : 'Show Passwords';
   renderServers();
+  renderUsers();
 }
 
 async function loadAll() {
@@ -320,6 +327,30 @@ async function setLimitByGmail() {
     loadAll();
   } else {
     Swal.fire('Error', d.msg || 'User not found', 'error');
+  }
+}
+
+async function changeAdminCreds() {
+  const username = (document.getElementById('admNewUser').value || '').trim();
+  const password = document.getElementById('admNewPass').value || '';
+  const confirmPass = document.getElementById('admConfirmPass').value || '';
+
+  if (!username || !password) return Swal.fire('Error', 'New username aur password dono bharna zaroori hai.', 'error');
+  if (password !== confirmPass) return Swal.fire('Error', 'Password aur Confirm Password match nahi kar rahe!', 'error');
+
+  const res = await fetch('/admin/change-credentials', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username, password })
+  });
+  const d = await res.json();
+  if (d.status === 'success') {
+    document.getElementById('admNewUser').value = '';
+    document.getElementById('admNewPass').value = '';
+    document.getElementById('admConfirmPass').value = '';
+    Swal.fire({ icon: 'success', title: 'Updated!', text: d.msg, background: '#121622', color: '#fff' });
+  } else {
+    Swal.fire('Error', d.msg || 'Update failed', 'error');
   }
 }
 
