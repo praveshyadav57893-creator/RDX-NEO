@@ -8,6 +8,7 @@ warnings.filterwarnings("ignore", category=DeprecationWarning)
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 running_procs = {}
 start_times = {}
+ADMIN_TELEGRAM_URL = "https://t.me/itzrdxking"
 
 BLOCKED_CMD_PATTERNS = [
     r"(^|\s)(cat|head|tail|less|more|nl|tac|base64|xxd|od|strings|cp|mv|rm|chmod|chown|ln|tar|zip|unzip|curl|wget|nc|ncat|socat|ssh|scp|sftp|perl|php|ruby|node|env|printenv|export|set|id|whoami|uname|ps|kill|pkill|killall|mount|umount|dd|mkfs|fdisk|iptables|ufw)(\s|$)",
@@ -176,15 +177,31 @@ def create_app():
 
     @app.before_request
     def check_maintenance():
-        allowed_prefixes = ("/admin-login", "/admin", "/static", "/api/announcement")
-        if is_maintenance_on() and not session.get("admin_logged"):
-            if not any(request.path.startswith(p) for p in allowed_prefixes):
-                return (
-                    """<!doctype html><html><body style="background:#050505;color:#fff;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;text-align:center;">
-                    <div><h1 style="color:#00e5ff;">RDX HOST — Maintenance</h1><p style="color:#a1a1aa;">Under maintenance by @itzrdxking.</p></div>
-                    </body></html>""",
-                    503,
-                )
+        if session.get("admin_logged"):
+            return None
+        if not is_maintenance_on():
+            return None
+
+        if request.path in ("/login", "/signup"):
+            msg = (
+                "Abhi maintenance mode chal raha hai. Naya account create karna band hai."
+                if request.path == "/signup"
+                else "Abhi maintenance mode chal raha hai. Login abhi band hai."
+            )
+            if request.method == "POST":
+                return jsonify({
+                    "status": "maintenance",
+                    "msg": msg,
+                    "contact_url": ADMIN_TELEGRAM_URL,
+                }), 503
+            return render_page(
+                "web/signup.html" if request.path == "/signup" else "web/login.html",
+                maintenance_mode=True,
+                maintenance_msg=msg,
+                contact_url=ADMIN_TELEGRAM_URL,
+            )
+
+        return None
 
     @app.route("/")
     def home():
@@ -235,7 +252,12 @@ def create_app():
             db.close()
             return jsonify({"status": "success", "url": url_for("login")})
 
-        return render_page("web/signup.html")
+        return render_page(
+            "web/signup.html",
+            maintenance_mode=is_maintenance_on(),
+            maintenance_msg="Abhi maintenance mode chal raha hai. Naya account create karna band hai.",
+            contact_url=ADMIN_TELEGRAM_URL,
+        )
 
     @app.route("/login", methods=["GET", "POST"])
     def login():
@@ -264,7 +286,12 @@ def create_app():
                 return jsonify({"status": "success", "url": url_for("dashboard")}), 200
             return jsonify({"status": "error", "msg": "Invalid credentials!"}), 401
 
-        return render_page("web/login.html")
+        return render_page(
+            "web/login.html",
+            maintenance_mode=is_maintenance_on(),
+            maintenance_msg="Abhi maintenance mode chal raha hai. Login abhi band hai.",
+            contact_url=ADMIN_TELEGRAM_URL,
+        )
 
     @app.route("/logout")
     def logout():
