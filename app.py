@@ -144,7 +144,7 @@ def create_app():
             return "Offline"
         diff = int(time.time() - start_timestamp)
         months, rem = divmod(diff, 2592000)
-        days, rem = divmod(rem, 86400)
+        days, rem = divmod(rem, 84600)
         hours, rem = divmod(rem, 3600)
         minutes, _ = divmod(rem, 60)
         parts = []
@@ -227,6 +227,21 @@ def create_app():
 
     @app.route("/signup", methods=["GET", "POST"])
     def signup():
+        if not session.get("admin_logged") and is_maintenance_on():
+            msg = "Abhi RDX KING maintenance mode chal raha hai. Naya account create karna band hai."
+            if request.method == "POST":
+                return jsonify({
+                    "status": "maintenance",
+                    "msg": msg,
+                    "contact_url": ADMIN_TELEGRAM_URL,
+                }), 503
+            return render_page(
+                "web/signup.html",
+                maintenance_mode=True,
+                maintenance_msg=msg,
+                contact_url=ADMIN_TELEGRAM_URL,
+            ), 503
+
         if request.method == "POST":
             fname = (request.form.get("fname") or "").strip()
             lname = (request.form.get("lname") or "").strip()
@@ -265,13 +280,28 @@ def create_app():
 
         return render_page(
             "web/signup.html",
-            maintenance_mode=is_maintenance_on(),
-            maintenance_msg="Abhi RDX KING maintenance mode chal raha hai. Naya account create karna band hai.",
+            maintenance_mode=False,
+            maintenance_msg="",
             contact_url=ADMIN_TELEGRAM_URL,
         )
 
     @app.route("/login", methods=["GET", "POST"])
     def login():
+        if not session.get("admin_logged") and is_maintenance_on():
+            msg = "Abhi RDX KING maintenance mode chal raha hai. Login abhi band hai."
+            if request.method == "POST":
+                return jsonify({
+                    "status": "maintenance",
+                    "msg": msg,
+                    "contact_url": ADMIN_TELEGRAM_URL,
+                }), 503
+            return render_page(
+                "web/login.html",
+                maintenance_mode=True,
+                maintenance_msg=msg,
+                contact_url=ADMIN_TELEGRAM_URL,
+            ), 503
+
         if request.method == "POST":
             data = request.get_json(silent=True) or {}
             identifier = (
@@ -292,15 +322,19 @@ def create_app():
 
             if user:
                 if user["status"] == "banned":
-                    return jsonify({"status": "banned", "msg": "Your account is suspended!", "contact_url": ADMIN_TELEGRAM_URL}), 403
+                    return jsonify({
+                        "status": "banned",
+                        "msg": "Your account is suspended!",
+                        "contact_url": ADMIN_TELEGRAM_URL,
+                    }), 403
                 session["user_id"] = user["id"]
                 return jsonify({"status": "success", "url": url_for("dashboard")}), 200
             return jsonify({"status": "error", "msg": "Invalid credentials!"}), 401
 
         return render_page(
             "web/login.html",
-            maintenance_mode=is_maintenance_on(),
-            maintenance_msg="Abhi RDX KING maintenance mode chal raha hai. Login abhi band hai.",
+            maintenance_mode=False,
+            maintenance_msg="",
             contact_url=ADMIN_TELEGRAM_URL,
         )
 
