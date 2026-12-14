@@ -10,42 +10,51 @@
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&display=swap');
     :root {
-      --bg: #050505; --card: rgba(18, 18, 22, 0.78); --accent: #007aff;
-      --border: rgba(255, 255, 255, 0.08); --text-main: #ffffff; --text-dim: #a1a1aa;
+      --bg: #050505;
+      --card: rgba(18, 18, 22, 0.7);
+      --accent: #007aff;
+      --border: rgba(255, 255, 255, 0.08);
+      --text-main: #ffffff;
+      --text-dim: #a1a1aa;
+      --glass: blur(12px);
     }
     * { box-sizing: border-box; outline: none; }
     body {
       margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; background: var(--bg); color: var(--text-main);
+      background-image:
+        radial-gradient(circle at 0% 0%, rgba(0, 122, 255, 0.1) 0%, transparent 40%),
+        radial-gradient(circle at 100% 100%, rgba(94, 92, 230, 0.1) 0%, transparent 40%);
       min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px;
     }
     .signup-box {
-      background: var(--card); backdrop-filter: blur(14px); padding: 30px; border-radius: 24px;
-      border: 1px solid var(--border); width: 100%; max-width: 450px;
+      background: var(--card); backdrop-filter: var(--glass); padding: 30px; border-radius: 24px;
+      border: 1px solid var(--border); width: 100%; max-width: 450px; box-shadow: 0 20px 50px rgba(0,0,0,0.5);
     }
-    .logo-area { text-align: center; margin-bottom: 22px; }
+    .logo-area { text-align: center; margin-bottom: 25px; }
     .logo-icon {
-      background: linear-gradient(135deg, #ff0055, #7000ff); width: 46px; height: 46px; border-radius: 12px;
-      display: inline-flex; align-items: center; justify-content: center; color: #fff; margin-bottom: 10px; font-size: 20px;
+      background: linear-gradient(135deg, #ff0055, #7000ff); width: 45px; height: 45px; border-radius: 12px;
+      display: inline-flex; align-items: center; justify-content: center; color: white; margin-bottom: 10px; font-size: 20px;
     }
-    h2 { margin: 0; font-weight: 800; }
+    h2 { margin: 0; font-weight: 800; letter-spacing: -1px; }
     p { color: var(--text-dim); font-size: 13px; margin-top: 5px; }
-    .form-group { margin-bottom: 14px; }
+    .form-group { margin-bottom: 15px; text-align: left; }
     .form-group label { display: block; font-size: 11px; font-weight: 700; color: var(--text-dim); margin-bottom: 6px; text-transform: uppercase; }
     .input-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     input[type="text"], input[type="email"], input[type="password"] {
-      width: 100%; padding: 12px 14px; background: rgba(255,255,255,0.05); border: 1px solid var(--border);
-      border-radius: 12px; color: #fff; font-size: 14px;
+      width: 100%; padding: 12px 15px; background: rgba(255,255,255,0.05); border: 1px solid var(--border);
+      border-radius: 12px; color: white; font-size: 14px; transition: 0.3s;
     }
-    input:focus { border-color: var(--accent); }
+    input:focus { border-color: var(--accent); background: rgba(255,255,255,0.08); }
     .file-btn {
       background: rgba(255,255,255,0.05); border: 1px dashed var(--border); padding: 10px; border-radius: 12px;
       width: 100%; color: var(--text-dim); font-size: 12px; cursor: pointer; text-align: center;
     }
     .btn-signup {
-      width: 100%; padding: 14px; background: var(--accent); color: #fff; border: none; border-radius: 12px;
-      font-weight: 800; font-size: 14px; margin-top: 10px; cursor: pointer;
+      width: 100%; padding: 14px; background: var(--accent); color: white; border: none; border-radius: 12px;
+      font-weight: 800; font-size: 14px; margin-top: 10px; cursor: pointer; transition: 0.3s;
+      box-shadow: 0 10px 20px rgba(0, 122, 255, 0.3);
     }
-    .footer-text { text-align: center; margin-top: 18px; font-size: 13px; color: var(--text-dim); }
+    .footer-text { text-align: center; margin-top: 20px; font-size: 13px; color: var(--text-dim); }
     .footer-text a { color: var(--accent); text-decoration: none; font-weight: 700; }
   </style>
 </head>
@@ -54,27 +63,27 @@
   <div class="logo-area">
     <div class="logo-icon"><i class="fas fa-bolt"></i></div>
     <h2>Create Account</h2>
-    <p>Join RDX HOST • 1 Free Server Included</p>
+    <p>Join RDX HOST Ultra Pro Max</p>
   </div>
 
   <form id="signupForm" enctype="multipart/form-data">
     <div class="input-row">
       <div class="form-group">
         <label>First Name</label>
-        <input type="text" name="fname" placeholder="Deepak" required>
+        <input type="text" name="fname" placeholder="John" required>
       </div>
       <div class="form-group">
         <label>Last Name</label>
-        <input type="text" name="lname" placeholder="Kumar" required>
+        <input type="text" name="lname" placeholder="Doe" required>
       </div>
     </div>
     <div class="form-group">
       <label>Username</label>
-      <input type="text" name="username" placeholder="itzrdxking" required>
+      <input type="text" name="username" placeholder="johndoe123" required>
     </div>
     <div class="form-group">
-      <label>Email Address (Gmail)</label>
-      <input type="email" name="email" placeholder="name@gmail.com" required>
+      <label>Email Address</label>
+      <input type="email" name="email" placeholder="name@example.com" required>
     </div>
     <div class="input-row">
       <div class="form-group">
@@ -109,26 +118,61 @@ function updateFileName(input) {
     label.style.color = '#fff';
   }
 }
+
 document.getElementById('signupForm').onsubmit = async (e) => {
   e.preventDefault();
   const formData = new FormData(e.target);
   const btn = e.target.querySelector('button');
-  const orig = btn.innerText;
+  const originalText = btn.innerText;
   btn.innerText = "CREATING ACCOUNT...";
   btn.disabled = true;
+
   try {
-    const res = await fetch('/signup', { method: 'POST', body: formData });
-    const result = await res.json();
+    const response = await fetch('/signup', {
+      method: 'POST',
+      headers: { 'X-Requested-With': 'XMLHttpRequest' },
+      body: formData
+    });
+    const result = await response.json();
+
+    if (response.status === 503 || result.status === 'maintenance') {
+      Swal.fire({
+        title: 'Maintenance Mode',
+        text: result.msg || 'Website is under maintenance! Account creation is disabled.',
+        icon: 'info',
+        background: '#1c1c1e',
+        color: '#fff',
+        confirmButtonColor: '#007aff'
+      });
+      btn.innerText = originalText;
+      btn.disabled = false;
+      return;
+    }
+
     if (result.status === 'success') {
-      Swal.fire({ title: 'Success!', text: 'Account created with 1 free server limit.', icon: 'success', background: '#1c1c1e', color: '#fff' })
-        .then(() => { window.location.href = result.url; });
+      Swal.fire({
+        title: 'Success!',
+        text: 'Account created. You have 1 server limit.',
+        icon: 'success',
+        background: '#1c1c1e',
+        color: '#fff',
+        confirmButtonColor: '#007aff'
+      }).then(() => {
+        window.location.href = result.url;
+      });
     } else {
-      Swal.fire({ title: 'Error', text: result.msg, icon: 'error', background: '#1c1c1e', color: '#fff' });
-      btn.innerText = orig;
+      Swal.fire({
+        title: 'Error',
+        text: result.msg,
+        icon: 'error',
+        background: '#1c1c1e',
+        color: '#fff'
+      });
+      btn.innerText = originalText;
       btn.disabled = false;
     }
-  } catch (err) {
-    btn.innerText = orig;
+  } catch (error) {
+    btn.innerText = originalText;
     btn.disabled = false;
   }
 };
