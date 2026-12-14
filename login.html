@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=0">
-    <title>RDX-HOST | Secure Access</title>
+    <title>RDX KING HOST | Secure Access</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/4.1.1/animate.min.css"/>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
@@ -52,7 +52,7 @@
 <body>
     <div class="login-card animate__animated animate__zoomIn">
         <div class="brand-icon"><i class="fa-solid fa-shield-halved"></i></div>
-        <h2>RDX-HOST</h2>
+        <h2>RDX KING HOST</h2>
         <p class="subtitle">Cloud Management & Security</p>
 
         <form id="authForm" onsubmit="handleAuth(event)">
@@ -78,7 +78,7 @@
     <script>
         const DEFAULT_CONTACT_URL = {{ (contact_url or 'https://t.me/itzrdxking') | tojson }};
         let IS_MAINTENANCE = {{ 'true' if maintenance_mode else 'false' }};
-        let MAINT_MSG = {{ (maintenance_msg or 'Abhi maintenance mode chal raha hai. Login abhi band hai.') | tojson }};
+        let MAINT_MSG = {{ (maintenance_msg or 'Abhi RDX KING maintenance mode chal raha hai. Login abhi band hai.') | tojson }};
 
         function lockFormForMaintenance() {
             IS_MAINTENANCE = true;
@@ -162,7 +162,7 @@
                         text: data.msg || 'Contact @itzrdxking for appeal.',
                         showCancelButton: true,
                         confirmButtonText: '<i class="fa-brands fa-telegram"></i> Contact Admin / Developer',
-                        cancelButtonText: 'Close',
+                        cancelButtonText: 'Back',
                         customClass: { popup: 'swal2-ios-custom' }
                     }).then((res) => {
                         if (res.isConfirmed) window.open(data.contact_url || DEFAULT_CONTACT_URL, '_blank');
