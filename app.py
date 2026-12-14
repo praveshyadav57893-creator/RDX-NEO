@@ -1,4 +1,4 @@
-import os, sqlite3, zipfile, subprocess, signal, shutil, psutil, time, datetime, warnings
+import os, re, shlex, sqlite3, zipfile, subprocess, signal, shutil, psutil, time, datetime, warnings
 from flask import Flask, render_template, request, redirect, url_for, session, jsonify, send_file
 from werkzeug.utils import secure_filename
 from flask_socketio import SocketIO
@@ -8,6 +8,18 @@ warnings.filterwarnings("ignore", category=DeprecationWarning)
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 running_procs = {}
 start_times = {}
+
+BLOCKED_CMD_PATTERNS = [
+    r"(^|\s)(cat|head|tail|less|more|nl|tac|base64|xxd|od|strings|cp|mv|rm|chmod|chown|ln|tar|zip|unzip|curl|wget|nc|ncat|socat|ssh|scp|sftp|perl|php|ruby|node|env|printenv|export|set|id|whoami|uname|ps|kill|pkill|killall|mount|umount|dd|mkfs|fdisk|iptables|ufw)(\s|$)",
+    r"\.\./",
+    r"/app(/|$)",
+    r"nehost\.db",
+    r"/etc/",
+    r"/proc/",
+    r"/root/",
+    r"/var/",
+    r"[;&|`$><]",
+]
 
 socketio = SocketIO(cors_allowed_origins="*", async_mode="threading")
 
@@ -50,12 +62,10 @@ def init_db():
         maintenance_mode INTEGER DEFAULT 0
     )""")
 
-    # Safe column check for existing DB
     cols = [c["name"] for c in db.execute("PRAGMA table_info(admin_settings)").fetchall()]
     if "maintenance_mode" not in cols:
         db.execute("ALTER TABLE admin_settings ADD COLUMN maintenance_mode INTEGER DEFAULT 0")
 
-    # Default Admin Credentials (यहाँ से आप आसानी से बदल सकते हैं)
     if not db.execute("SELECT * FROM admin_settings WHERE id=1").fetchone():
         db.execute(
             'INSERT INTO admin_settings (id, username, password, maintenance_mode) VALUES (1, "neverexits", "1100", 0)'
@@ -64,15 +74,32 @@ def init_db():
     db.close()
 
 
+def is_safe_path(base_root, target_path):
+    real_root = os.path.realpath(base_root)
+    real_target = os.path.realpath(target_path)
+    return real_target == real_root or real_target.startswith(real_root + os.sep)
+
+
+def is_blocked_command(cmd):
+    low = cmd.strip().lower()
+    if not low:
+        return True
+    for pat in BLOCKED_CMD_PATTERNS:
+        if re.search(pat, low):
+            return True
+    return False
+
+
 def create_app():
     app = Flask(
         __name__,
         template_folder=os.path.join(BASE_DIR, "templates"),
         static_folder=os.path.join(BASE_DIR, "static"),
     )
-    app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "rdx_neo_ultra_pro_max_99")
+    app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "rdx_host_secure_key_9921")
     app.config["BASE_STORAGE"] = os.path.join(BASE_DIR, "storage", "instances")
     app.config["UPLOAD_FOLDER"] = os.path.join(BASE_DIR, "static", "uploads")
+    app.config["MAX_CONTENT_LENGTH"] = 25 * 1024 * 1024
 
     os.makedirs(app.config["BASE_STORAGE"], exist_ok=True)
     os.makedirs(app.config["UPLOAD_FOLDER"], exist_ok=True)
@@ -99,6 +126,17 @@ def create_app():
                             content = zf.read(member).decode("utf-8", errors="ignore")
                             return app.jinja_env.from_string(content).render(**ctx)
             raise
+
+    def can_access_folder(folder):
+        if session.get("admin_logged"):
+            return True
+        uid = session.get("user_id")
+        if not uid:
+            return False
+        db = get_db()
+        row = db.execute("SELECT id FROM servers WHERE folder=? AND user_id=?", (folder, uid)).fetchone()
+        db.close()
+        return bool(row)
 
     def get_precise_uptime(start_timestamp):
         if not start_timestamp:
@@ -143,7 +181,7 @@ def create_app():
             if not any(request.path.startswith(p) for p in allowed_prefixes):
                 return (
                     """<!doctype html><html><body style="background:#050505;color:#fff;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;text-align:center;">
-                    <div><h1 style="color:#00e5ff;">RDX HOST — Maintenance</h1><p style="color:#a1a1aa;">Website is currently under maintenance by Admin (@itzrdxking).</p></div>
+                    <div><h1 style="color:#00e5ff;">RDX HOST — Maintenance</h1><p style="color:#a1a1aa;">Under maintenance by @itzrdxking.</p></div>
                     </body></html>""",
                     503,
                 )
@@ -157,7 +195,7 @@ def create_app():
         if os.path.exists(root_index):
             with open(root_index, "r", encoding="utf-8", errors="ignore") as f:
                 return f.read(), 200
-        return "RDX-NEO is running", 200
+        return "RDX HOST is running", 200
 
     @app.route("/signup", methods=["GET", "POST"])
     def signup():
@@ -184,7 +222,7 @@ def create_app():
 
             pfp_name = "default.png"
             if pfp and pfp.filename:
-                pfp_name = secure_filename(pfp.filename)
+                pfp_name = secure_filename(pfp.filename) or "default.png"
                 pfp.save(os.path.join(app.config["UPLOAD_FOLDER"], pfp_name))
 
             db.execute(
@@ -245,27 +283,10 @@ def create_app():
             return redirect(url_for("login"))
         return render_page("web/dashboard.html", user=user)
 
-    @app.route("/profile/update", methods=["POST"])
-    def update_profile():
-        if "user_id" not in session:
-            return jsonify({"status": "error"})
-        uid = session["user_id"]
-        fname = request.form.get("fname")
-        lname = request.form.get("lname")
-        pwd = request.form.get("password")
-        db = get_db()
-        if pwd:
-            db.execute("UPDATE users SET fname=?, lname=?, password=? WHERE id=?", (fname, lname, pwd, uid))
-        else:
-            db.execute("UPDATE users SET fname=?, lname=? WHERE id=?", (fname, lname, uid))
-        db.commit()
-        db.close()
-        return jsonify({"status": "success"})
-
     @app.route("/ticket/create", methods=["POST"])
     def create_ticket():
         if "user_id" not in session:
-            return jsonify({"status": "error"})
+            return jsonify({"status": "error"}), 401
         d = request.json or {}
         db = get_db()
         db.execute(
@@ -306,6 +327,21 @@ def create_app():
         if not session.get("admin_logged"):
             return redirect(url_for("admin_login"))
         return render_page("web/admin_panel.html")
+
+    @app.route("/admin/change-credentials", methods=["POST"])
+    def admin_change_credentials():
+        if not session.get("admin_logged"):
+            return jsonify({"status": "error", "msg": "Unauthorized"}), 401
+        d = request.json or {}
+        new_user = (d.get("username") or "").strip()
+        new_pass = d.get("password") or ""
+        if not new_user or not new_pass:
+            return jsonify({"status": "error", "msg": "Username aur Password dono zaroori hain!"}), 400
+        db = get_db()
+        db.execute("UPDATE admin_settings SET username=?, password=? WHERE id=1", (new_user, new_pass))
+        db.commit()
+        db.close()
+        return jsonify({"status": "success", "msg": "Admin username aur password update ho gaye!"})
 
     @app.route("/admin/stats")
     def admin_stats():
@@ -439,7 +475,11 @@ def create_app():
             db.close()
             return jsonify({"status": "error", "msg": "User not found!"}), 404
 
-        new_limit = int(d["limit"]) if "limit" in d and d["limit"] is not None and str(d["limit"]) != "" else existing["server_limit"]
+        new_limit = (
+            int(d["limit"])
+            if "limit" in d and d["limit"] is not None and str(d["limit"]).strip() != ""
+            else existing["server_limit"]
+        )
         new_role = d.get("role", existing["role"])
         new_status = d.get("status", existing["status"])
 
@@ -549,7 +589,7 @@ def create_app():
             db.execute("DELETE FROM servers WHERE id=?", (sid,))
             db.commit()
             path = os.path.join(app.config["BASE_STORAGE"], folder)
-            if os.path.exists(path):
+            if is_safe_path(app.config["BASE_STORAGE"], path) and os.path.exists(path):
                 shutil.rmtree(path)
             db.close()
             return jsonify({"status": "deleted"})
@@ -586,7 +626,7 @@ def create_app():
                     pass
                 del running_procs[s["folder"]]
             path = os.path.join(app.config["BASE_STORAGE"], s["folder"])
-            if os.path.exists(path):
+            if is_safe_path(app.config["BASE_STORAGE"], path) and os.path.exists(path):
                 shutil.rmtree(path)
         db.execute("DELETE FROM servers WHERE user_id=?", (uid,))
         db.execute("DELETE FROM users WHERE id=?", (uid,))
@@ -611,9 +651,12 @@ def create_app():
 
     @app.route("/files/list/<folder>")
     def flist(folder):
+        if not can_access_folder(folder):
+            return jsonify([]), 403
         sub_path = request.args.get("path", "")
-        full_path = os.path.normpath(os.path.join(app.config["BASE_STORAGE"], folder, sub_path))
-        if not full_path.startswith(app.config["BASE_STORAGE"]) or not os.path.exists(full_path):
+        inst_root = os.path.join(app.config["BASE_STORAGE"], folder)
+        full_path = os.path.join(inst_root, sub_path)
+        if not is_safe_path(inst_root, full_path) or not os.path.exists(full_path):
             return jsonify([])
         return jsonify([
             {
@@ -629,10 +672,13 @@ def create_app():
     @app.route("/files/read/<folder>")
     @app.route("/files/content/<folder>/<name>")
     def fcontent(folder, name=None):
+        if not can_access_folder(folder):
+            return jsonify({"content": "Access Denied"}), 403
         file_name = name or request.args.get("name", "")
         sub_path = request.args.get("path", "")
-        p = os.path.normpath(os.path.join(app.config["BASE_STORAGE"], folder, sub_path, file_name))
-        if not p.startswith(app.config["BASE_STORAGE"]):
+        inst_root = os.path.join(app.config["BASE_STORAGE"], folder)
+        p = os.path.join(inst_root, sub_path, file_name)
+        if not is_safe_path(inst_root, p) or not os.path.isfile(p):
             return jsonify({"content": "Access Denied"}), 403
         try:
             with open(p, "r", encoding="utf-8", errors="ignore") as f:
@@ -643,11 +689,14 @@ def create_app():
     @app.route("/files/save/<folder>", methods=["POST"])
     @app.route("/files/save/<folder>/<name>", methods=["POST"])
     def fsave(folder, name=None):
+        if not can_access_folder(folder):
+            return jsonify({"status": "error"}), 403
         d = request.json or {}
         file_name = name or d.get("name", "")
         sub_path = d.get("path", request.args.get("path", ""))
-        p = os.path.normpath(os.path.join(app.config["BASE_STORAGE"], folder, sub_path, file_name))
-        if not p.startswith(app.config["BASE_STORAGE"]):
+        inst_root = os.path.join(app.config["BASE_STORAGE"], folder)
+        p = os.path.join(inst_root, sub_path, file_name)
+        if not is_safe_path(inst_root, p) or os.path.basename(p) == "console.log":
             return jsonify({"status": "error"}), 403
         try:
             with open(p, "w", encoding="utf-8") as f:
@@ -658,15 +707,22 @@ def create_app():
 
     @app.route("/files/delete-bulk/<folder>", methods=["POST"])
     def delete_bulk(folder):
+        if not can_access_folder(folder):
+            return jsonify({"status": "error"}), 403
         d = request.json or {}
         sub_path, names = d.get("path", ""), d.get("names", [])
-        base = os.path.join(app.config["BASE_STORAGE"], folder, sub_path)
-        if not names:
+        inst_root = os.path.join(app.config["BASE_STORAGE"], folder)
+        base = os.path.join(inst_root, sub_path)
+        if not is_safe_path(inst_root, base):
+            return jsonify({"status": "error"}), 403
+        if not names and os.path.exists(base):
             names = [f for f in os.listdir(base) if f != "console.log"]
         for name in names:
-            if name == "console.log":
+            if not name or name == "console.log":
                 continue
             p = os.path.join(base, name)
+            if not is_safe_path(inst_root, p) or os.path.realpath(p) == os.path.realpath(inst_root):
+                continue
             try:
                 if os.path.isdir(p):
                     shutil.rmtree(p)
@@ -678,80 +734,145 @@ def create_app():
 
     @app.route("/files/create-file/<folder>", methods=["POST"])
     def create_file(folder):
+        if not can_access_folder(folder):
+            return jsonify({"status": "error"}), 403
         d = request.json or {}
-        p = os.path.join(app.config["BASE_STORAGE"], folder, d.get("path", ""), secure_filename(d.get("name")))
+        clean_name = secure_filename(d.get("name") or "")
+        if not clean_name:
+            return jsonify({"status": "error"}), 400
+        inst_root = os.path.join(app.config["BASE_STORAGE"], folder)
+        p = os.path.join(inst_root, d.get("path", ""), clean_name)
+        if not is_safe_path(inst_root, p):
+            return jsonify({"status": "error"}), 403
+        os.makedirs(os.path.dirname(p), exist_ok=True)
         with open(p, "w") as f:
             f.write("")
         return jsonify({"status": "success"})
 
     @app.route("/files/create-folder/<folder>", methods=["POST"])
     def create_folder(folder):
+        if not can_access_folder(folder):
+            return jsonify({"status": "error"}), 403
         d = request.json or {}
-        p = os.path.join(app.config["BASE_STORAGE"], folder, d.get("path", ""), secure_filename(d.get("name")))
+        clean_name = secure_filename(d.get("name") or "")
+        if not clean_name:
+            return jsonify({"status": "error"}), 400
+        inst_root = os.path.join(app.config["BASE_STORAGE"], folder)
+        p = os.path.join(inst_root, d.get("path", ""), clean_name)
+        if not is_safe_path(inst_root, p):
+            return jsonify({"status": "error"}), 403
         os.makedirs(p, exist_ok=True)
         return jsonify({"status": "success"})
 
     @app.route("/files/upload/<folder>", methods=["POST"])
     def upload_file(folder):
+        if not can_access_folder(folder):
+            return jsonify({"status": "error"}), 403
         sub_path = request.form.get("path", "")
-        file = request.files["file"]
-        dest = os.path.join(app.config["BASE_STORAGE"], folder, sub_path)
+        file = request.files.get("file")
+        if not file or not file.filename:
+            return jsonify({"status": "error"}), 400
+        clean_name = secure_filename(file.filename)
+        inst_root = os.path.join(app.config["BASE_STORAGE"], folder)
+        dest = os.path.join(inst_root, sub_path)
+        target = os.path.join(dest, clean_name)
+        if not is_safe_path(inst_root, target):
+            return jsonify({"status": "error"}), 403
         os.makedirs(dest, exist_ok=True)
-        file.save(os.path.join(dest, secure_filename(file.filename)))
+        file.save(target)
         return jsonify({"status": "success"})
 
     @app.route("/files/rename/<folder>", methods=["POST"])
     def rename_file(folder):
+        if not can_access_folder(folder):
+            return jsonify({"status": "error"}), 403
         d = request.json or {}
-        base = os.path.join(app.config["BASE_STORAGE"], folder, d.get("path", ""))
-        os.rename(os.path.join(base, d["old"]), os.path.join(base, d["new"]))
+        inst_root = os.path.join(app.config["BASE_STORAGE"], folder)
+        base = os.path.join(inst_root, d.get("path", ""))
+        old_p = os.path.join(base, secure_filename(d.get("old") or ""))
+        new_p = os.path.join(base, secure_filename(d.get("new") or ""))
+        if not is_safe_path(inst_root, old_p) or not is_safe_path(inst_root, new_p):
+            return jsonify({"status": "error"}), 403
+        if os.path.exists(old_p):
+            os.rename(old_p, new_p)
         return jsonify({"status": "success"})
 
     @app.route("/files/download/<folder>/<name>")
     def download_file(folder, name):
+        if not can_access_folder(folder):
+            return "Access Denied", 403
         sub_path = request.args.get("path", "")
-        p = os.path.normpath(os.path.join(app.config["BASE_STORAGE"], folder, sub_path, name))
-        if not p.startswith(app.config["BASE_STORAGE"]):
+        inst_root = os.path.join(app.config["BASE_STORAGE"], folder)
+        p = os.path.join(inst_root, sub_path, secure_filename(name))
+        if not is_safe_path(inst_root, p) or not os.path.isfile(p):
             return "Access Denied", 403
         return send_file(p, as_attachment=True)
 
     @app.route("/files/unzip/<folder>", methods=["POST"])
     def unzip_file(folder):
+        if not can_access_folder(folder):
+            return jsonify({"status": "error"}), 403
         d = request.json or {}
-        zip_name = d.get("name")
+        zip_name = secure_filename(d.get("name") or "")
         sub_path = d.get("path", "")
-        base = os.path.join(app.config["BASE_STORAGE"], folder, sub_path)
+        inst_root = os.path.join(app.config["BASE_STORAGE"], folder)
+        base = os.path.join(inst_root, sub_path)
         zip_path = os.path.join(base, zip_name)
-        if os.path.exists(zip_path) and zipfile.is_zipfile(zip_path):
-            try:
-                with zipfile.ZipFile(zip_path, "r") as z:
-                    z.extractall(base)
-                return jsonify({"status": "success"})
-            except Exception as e:
-                return jsonify({"status": "error", "msg": str(e)})
-        return jsonify({"status": "error", "msg": "Invalid zip file"})
+        if not is_safe_path(inst_root, zip_path) or not os.path.exists(zip_path) or not zipfile.is_zipfile(zip_path):
+            return jsonify({"status": "error", "msg": "Invalid zip file"})
+        try:
+            with zipfile.ZipFile(zip_path, "r") as z:
+                for member in z.namelist():
+                    out_p = os.path.join(base, member)
+                    if not is_safe_path(inst_root, out_p):
+                        return jsonify({"status": "error", "msg": "Unsafe zip path blocked"})
+                z.extractall(base)
+            return jsonify({"status": "success"})
+        except Exception as e:
+            return jsonify({"status": "error", "msg": str(e)})
 
     @app.route("/server/command/<folder>", methods=["POST"])
     def server_command(folder):
+        if not can_access_folder(folder):
+            return jsonify({"status": "error", "msg": "Unauthorized"}), 403
         d = request.json or {}
         cmd = (d.get("command") or "").strip()
-        if not cmd:
-            return jsonify({"status": "error"})
         path = os.path.join(app.config["BASE_STORAGE"], folder)
         os.makedirs(path, exist_ok=True)
         log_file_path = os.path.join(path, "console.log")
         now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+        if is_blocked_command(cmd):
+            with open(log_file_path, "a") as f_log:
+                f_log.write(f"\n[{now}] 🛡️ Blocked unsafe command: {cmd}\n")
+            return jsonify({"status": "blocked", "msg": "Command blocked for security"})
+
+        try:
+            args = shlex.split(cmd)
+        except Exception:
+            return jsonify({"status": "error", "msg": "Invalid command syntax"})
+
+        if not args or args[0] not in ("pip", "ls", "pwd", "echo", "python3"):
+            with open(log_file_path, "a") as f_log:
+                f_log.write(f"\n[{now}] 🛡️ Command not allowed: {cmd}\n")
+            return jsonify({"status": "blocked", "msg": "Only safe commands (pip, ls, pwd, echo) allowed"})
+
+        if any(a.startswith("/") or ".." in a for a in args[1:]):
+            return jsonify({"status": "blocked", "msg": "Unsafe path argument blocked"})
+
         with open(log_file_path, "a") as f_log:
             f_log.write(f"\n[{now}] $ {cmd}\n")
             f_log.flush()
-            subprocess.Popen(cmd, shell=True, cwd=path, stdout=f_log, stderr=f_log)
+            subprocess.Popen(args, cwd=path, stdout=f_log, stderr=f_log)
         return jsonify({"status": "ok"})
 
     @app.route("/server/action/<folder>/<act>", methods=["POST"])
     def server_action(folder, act):
+        if not can_access_folder(folder):
+            return jsonify({"status": "error", "msg": "Unauthorized"}), 403
         db = get_db()
         srv_data = db.execute("SELECT server_status, pid, startup FROM servers WHERE folder=?", (folder,)).fetchone()
-        if srv_data and srv_data["server_status"] == "suspended":
+        if srv_data and srv_data["server_status"] == "suspended" and not session.get("admin_logged"):
             db.close()
             return jsonify({"status": "error", "msg": "This server is suspended by Admin."})
 
@@ -768,7 +889,7 @@ def create_app():
                     os.killpg(os.getpgid(t_pid), signal.SIGKILL)
                 except Exception:
                     pass
-            startup_file = srv_data["startup"] if srv_data and srv_data["startup"] else "main.py"
+            startup_file = secure_filename(srv_data["startup"] if srv_data and srv_data["startup"] else "main.py") or "main.py"
             f_log = open(log_file_path, "a")
             f_log.write(f"\n[{now}] 🚀 Instance {act.upper()}ED Successfully\n")
             f_log.flush()
@@ -802,6 +923,8 @@ def create_app():
 
     @app.route("/server/log/<folder>")
     def server_log(folder):
+        if not can_access_folder(folder):
+            return jsonify({"log": "Access denied", "online": False, "uptime": "Offline"}), 403
         db = get_db()
         row = db.execute("SELECT pid FROM servers WHERE folder=?", (folder,)).fetchone()
         db.close()
@@ -821,16 +944,13 @@ def create_app():
 
     @app.route("/server/delete/<folder>", methods=["POST"])
     def delete_server(folder):
-        if "user_id" not in session and not session.get("admin_logged"):
-            return jsonify({"status": "error", "msg": "Unauthorized"}), 401
+        if not can_access_folder(folder):
+            return jsonify({"status": "error", "msg": "Unauthorized"}), 403
         db = get_db()
-        srv_data = db.execute("SELECT server_status, pid, user_id FROM servers WHERE folder=?", (folder,)).fetchone()
+        srv_data = db.execute("SELECT server_status, pid FROM servers WHERE folder=?", (folder,)).fetchone()
         if not srv_data:
             db.close()
             return jsonify({"status": "error", "msg": "Server not found"}), 404
-        if not session.get("admin_logged") and srv_data["user_id"] != session.get("user_id"):
-            db.close()
-            return jsonify({"status": "error", "msg": "Forbidden"}), 403
         if srv_data["server_status"] == "suspended" and not session.get("admin_logged"):
             db.close()
             return jsonify({"status": "error", "msg": "Suspended servers cannot be deleted!"})
@@ -848,7 +968,7 @@ def create_app():
         db.close()
 
         path = os.path.join(app.config["BASE_STORAGE"], folder)
-        if os.path.exists(path):
+        if is_safe_path(app.config["BASE_STORAGE"], path) and os.path.exists(path):
             shutil.rmtree(path)
         return jsonify({"status": "deleted"})
 
@@ -901,9 +1021,10 @@ def create_app():
         count = db.execute("SELECT COUNT(*) as count FROM servers WHERE user_id=?", (session["user_id"],)).fetchone()["count"]
         if count >= user["server_limit"]:
             db.close()
-            return jsonify({"status": "error", "msg": f"Server limit reached ({count}/{user['server_limit']}). Contact admin to increase via Gmail."})
+            return jsonify({"status": "error", "msg": f"Limit Reached ({count}/{user['server_limit']}). Ask admin to increase via Gmail."})
         name = (request.json or {}).get("name") or "server"
-        folder = secure_filename(name).lower() + "_" + str(int(time.time()))
+        safe_base = secure_filename(name).lower() or "srv"
+        folder = safe_base + "_" + str(int(time.time()))
         db.execute(
             "INSERT INTO servers (user_id, name, folder, status, startup) VALUES (?,?,?,?,?)",
             (session["user_id"], name, folder, "Offline", "main.py"),
