@@ -97,7 +97,7 @@ def create_app():
         template_folder=os.path.join(BASE_DIR, "templates"),
         static_folder=os.path.join(BASE_DIR, "static"),
     )
-    app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "rdx_host_secure_key_9921")
+    app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "rdx_king_host_secure_key_9921")
     app.config["BASE_STORAGE"] = os.path.join(BASE_DIR, "storage", "instances")
     app.config["UPLOAD_FOLDER"] = os.path.join(BASE_DIR, "static", "uploads")
     app.config["MAX_CONTENT_LENGTH"] = 25 * 1024 * 1024
@@ -182,12 +182,8 @@ def create_app():
         if not is_maintenance_on():
             return None
 
-        if request.path in ("/login", "/signup"):
-            msg = (
-                "Abhi maintenance mode chal raha hai. Naya account create karna band hai."
-                if request.path == "/signup"
-                else "Abhi maintenance mode chal raha hai. Login abhi band hai."
-            )
+        if request.path == "/signup":
+            msg = "Abhi RDX KING maintenance mode chal raha hai. Naya account create karna band hai."
             if request.method == "POST":
                 return jsonify({
                     "status": "maintenance",
@@ -195,11 +191,26 @@ def create_app():
                     "contact_url": ADMIN_TELEGRAM_URL,
                 }), 503
             return render_page(
-                "web/signup.html" if request.path == "/signup" else "web/login.html",
+                "web/signup.html",
                 maintenance_mode=True,
                 maintenance_msg=msg,
                 contact_url=ADMIN_TELEGRAM_URL,
-            )
+            ), 503
+
+        if request.path == "/login":
+            msg = "Abhi RDX KING maintenance mode chal raha hai. Login abhi band hai."
+            if request.method == "POST":
+                return jsonify({
+                    "status": "maintenance",
+                    "msg": msg,
+                    "contact_url": ADMIN_TELEGRAM_URL,
+                }), 503
+            return render_page(
+                "web/login.html",
+                maintenance_mode=True,
+                maintenance_msg=msg,
+                contact_url=ADMIN_TELEGRAM_URL,
+            ), 503
 
         return None
 
@@ -212,7 +223,7 @@ def create_app():
         if os.path.exists(root_index):
             with open(root_index, "r", encoding="utf-8", errors="ignore") as f:
                 return f.read(), 200
-        return "RDX HOST is running", 200
+        return "RDX KING HOST is running", 200
 
     @app.route("/signup", methods=["GET", "POST"])
     def signup():
@@ -255,7 +266,7 @@ def create_app():
         return render_page(
             "web/signup.html",
             maintenance_mode=is_maintenance_on(),
-            maintenance_msg="Abhi maintenance mode chal raha hai. Naya account create karna band hai.",
+            maintenance_msg="Abhi RDX KING maintenance mode chal raha hai. Naya account create karna band hai.",
             contact_url=ADMIN_TELEGRAM_URL,
         )
 
@@ -281,7 +292,7 @@ def create_app():
 
             if user:
                 if user["status"] == "banned":
-                    return jsonify({"status": "banned", "msg": "Your account is suspended!"}), 403
+                    return jsonify({"status": "banned", "msg": "Your account is suspended!", "contact_url": ADMIN_TELEGRAM_URL}), 403
                 session["user_id"] = user["id"]
                 return jsonify({"status": "success", "url": url_for("dashboard")}), 200
             return jsonify({"status": "error", "msg": "Invalid credentials!"}), 401
@@ -289,7 +300,7 @@ def create_app():
         return render_page(
             "web/login.html",
             maintenance_mode=is_maintenance_on(),
-            maintenance_msg="Abhi maintenance mode chal raha hai. Login abhi band hai.",
+            maintenance_msg="Abhi RDX KING maintenance mode chal raha hai. Login abhi band hai.",
             contact_url=ADMIN_TELEGRAM_URL,
         )
 
@@ -368,7 +379,7 @@ def create_app():
         db.execute("UPDATE admin_settings SET username=?, password=? WHERE id=1", (new_user, new_pass))
         db.commit()
         db.close()
-        return jsonify({"status": "success", "msg": "Admin username aur password update ho gaye!"})
+        return jsonify({"status": "success", "msg": "RDX KING Admin username aur password update ho gaye!"})
 
     @app.route("/admin/stats")
     def admin_stats():
@@ -1048,7 +1059,7 @@ def create_app():
         count = db.execute("SELECT COUNT(*) as count FROM servers WHERE user_id=?", (session["user_id"],)).fetchone()["count"]
         if count >= user["server_limit"]:
             db.close()
-            return jsonify({"status": "error", "msg": f"Limit Reached ({count}/{user['server_limit']}). Ask admin to increase via Gmail."})
+            return jsonify({"status": "error", "msg": f"Limit Reached ({count}/{user['server_limit']}). Ask RDX KING admin to increase via Gmail."})
         name = (request.json or {}).get("name") or "server"
         safe_base = secure_filename(name).lower() or "srv"
         folder = safe_base + "_" + str(int(time.time()))
