@@ -43,6 +43,7 @@
             width: 100%; padding: 16px; background: var(--accent); border: none; border-radius: 16px;
             color: #fff; font-size: 16px; font-weight: 700; cursor: pointer; margin-top: 8px;
         }
+        .btn-submit:disabled { opacity: 0.45; cursor: not-allowed; }
         .footer-link { margin-top: 22px; font-size: 13px; color: var(--text-secondary); }
         .footer-link a { color: var(--accent); text-decoration: none; font-weight: 700; }
         .swal2-ios-custom { background: rgba(28, 28, 32, 0.96) !important; border-radius: 22px !important; color: #fff !important; }
@@ -75,30 +76,49 @@
     </div>
 
     <script>
-        const DEFAULT_CONTACT_URL = "{{ contact_url or 'https://t.me/itzrdxking' }}";
+        const DEFAULT_CONTACT_URL = {{ (contact_url or 'https://t.me/itzrdxking') | tojson }};
+        let IS_MAINTENANCE = {{ 'true' if maintenance_mode else 'false' }};
+        let MAINT_MSG = {{ (maintenance_msg or 'Abhi maintenance mode chal raha hai. Login abhi band hai.') | tojson }};
+
+        function lockFormForMaintenance() {
+            IS_MAINTENANCE = true;
+            document.querySelectorAll('#authForm input, #authForm button').forEach(el => {
+                el.disabled = true;
+            });
+        }
 
         function showMaintenancePopup(msg, contactUrl) {
+            lockFormForMaintenance();
             Swal.fire({
                 icon: 'info',
                 title: 'Maintenance Mode',
-                text: msg || 'Abhi maintenance mode chal raha hai.',
+                text: msg || MAINT_MSG,
+                allowOutsideClick: false,
+                allowEscapeKey: false,
                 showCancelButton: true,
                 confirmButtonText: '<i class="fa-brands fa-telegram"></i> Contact Admin / Developer',
-                cancelButtonText: 'Close',
+                cancelButtonText: '<i class="fa-solid fa-arrow-left"></i> Back',
                 confirmButtonColor: '#007aff',
                 customClass: { popup: 'swal2-ios-custom' }
             }).then((result) => {
                 if (result.isConfirmed) {
                     window.open(contactUrl || DEFAULT_CONTACT_URL, '_blank');
+                    showMaintenancePopup(msg, contactUrl);
+                } else {
+                    if (window.history.length > 1) {
+                        window.history.back();
+                    } else {
+                        window.location.href = '/';
+                    }
                 }
             });
         }
 
-        {% if maintenance_mode %}
         document.addEventListener('DOMContentLoaded', () => {
-            showMaintenancePopup({{ (maintenance_msg or 'Abhi maintenance mode chal raha hai.') | tojson }}, {{ (contact_url or 'https://t.me/itzrdxking') | tojson }});
+            if (IS_MAINTENANCE) {
+                showMaintenancePopup(MAINT_MSG, DEFAULT_CONTACT_URL);
+            }
         });
-        {% endif %}
 
         function togglePassword() {
             const input = document.getElementById('passInput');
@@ -114,6 +134,11 @@
 
         async function handleAuth(e) {
             e.preventDefault();
+            if (IS_MAINTENANCE) {
+                showMaintenancePopup(MAINT_MSG, DEFAULT_CONTACT_URL);
+                return;
+            }
+
             const btn = document.getElementById('submitBtn');
             btn.disabled = true;
             btn.innerText = 'Verifying...';
@@ -125,8 +150,6 @@
 
                 if (response.status === 503 || data.status === 'maintenance') {
                     showMaintenancePopup(data.msg, data.contact_url);
-                    btn.disabled = false;
-                    btn.innerText = 'Secure Sign In';
                 } else if (response.status === 200) {
                     Swal.fire({
                         icon: 'success', title: 'Identity Verified', text: 'Redirecting...',
