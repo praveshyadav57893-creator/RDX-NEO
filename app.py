@@ -1,15 +1,16 @@
-import warnings
-warnings.filterwarnings("ignore", category=DeprecationWarning)
-import os, sqlite3, zipfile, subprocess, signal, shutil, psutil, time, datetime
+import os, sqlite3, zipfile, subprocess, signal, shutil, psutil, time, datetime, warnings
 from flask import Flask, render_template, request, redirect, url_for, session, jsonify, send_file
 from werkzeug.utils import secure_filename
 from flask_socketio import SocketIO
+
+warnings.filterwarnings("ignore", category=DeprecationWarning)
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 running_procs = {}
 start_times = {}
 
-socketio = SocketIO(cors_allowed_origins="*")
+socketio = SocketIO(cors_allowed_origins="*", async_mode="threading")
+
 
 def get_db():
     db_path = os.path.join(BASE_DIR, "storage", "nehost.db")
@@ -17,36 +18,51 @@ def get_db():
     conn.row_factory = sqlite3.Row
     return conn
 
+
 def init_db():
     os.makedirs(os.path.join(BASE_DIR, "storage"), exist_ok=True)
     db = get_db()
-    db.execute('''CREATE TABLE IF NOT EXISTS users (
-        id INTEGER PRIMARY KEY AUTOINCREMENT, 
-        fname TEXT, lname TEXT, username TEXT, email TEXT, password TEXT, pfp TEXT DEFAULT 'default.png',
-        role TEXT DEFAULT 'free', 
+    db.execute("""CREATE TABLE IF NOT EXISTS users (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        fname TEXT, lname TEXT, username TEXT, email TEXT, password TEXT,
+        pfp TEXT DEFAULT 'default.png',
+        role TEXT DEFAULT 'free',
         status TEXT DEFAULT 'active',
         server_limit INTEGER DEFAULT 1,
         notifications TEXT DEFAULT ''
-    )''')
-    db.execute('''CREATE TABLE IF NOT EXISTS servers (
-        id INTEGER PRIMARY KEY AUTOINCREMENT, 
-        user_id INTEGER, name TEXT, folder TEXT, 
+    )""")
+    db.execute("""CREATE TABLE IF NOT EXISTS servers (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER, name TEXT, folder TEXT,
         status TEXT, startup TEXT, pid INTEGER,
         server_status TEXT DEFAULT 'active'
-    )''')
-    db.execute('''CREATE TABLE IF NOT EXISTS tickets (
+    )""")
+    db.execute("""CREATE TABLE IF NOT EXISTS tickets (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
-        user_id INTEGER, subject TEXT, message TEXT, status TEXT DEFAULT 'open', created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-    )''')
-    db.execute('''CREATE TABLE IF NOT EXISTS admin_settings (
-        id INTEGER PRIMARY KEY, 
+        user_id INTEGER, subject TEXT, message TEXT,
+        status TEXT DEFAULT 'open', created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )""")
+    db.execute("""CREATE TABLE IF NOT EXISTS admin_settings (
+        id INTEGER PRIMARY KEY,
         username TEXT, password TEXT,
-        popup_title TEXT, popup_msg TEXT, popup_img TEXT, show_popup INTEGER DEFAULT 0
-    )''')
-    if not db.execute('SELECT * FROM admin_settings WHERE id=1').fetchone():
-        db.execute('INSERT INTO admin_settings (id, username, password) VALUES (1, "neverexits", "1100")')
+        popup_title TEXT, popup_msg TEXT, popup_img TEXT,
+        show_popup INTEGER DEFAULT 0,
+        maintenance_mode INTEGER DEFAULT 0
+    )""")
+
+    # Safe column check for existing DB
+    cols = [c["name"] for c in db.execute("PRAGMA table_info(admin_settings)").fetchall()]
+    if "maintenance_mode" not in cols:
+        db.execute("ALTER TABLE admin_settings ADD COLUMN maintenance_mode INTEGER DEFAULT 0")
+
+    # Default Admin Credentials (यहाँ से आप आसानी से बदल सकते हैं)
+    if not db.execute("SELECT * FROM admin_settings WHERE id=1").fetchone():
+        db.execute(
+            'INSERT INTO admin_settings (id, username, password, maintenance_mode) VALUES (1, "neverexits", "1100", 0)'
+        )
     db.commit()
     db.close()
+
 
 def create_app():
     app = Flask(
@@ -54,7 +70,7 @@ def create_app():
         template_folder=os.path.join(BASE_DIR, "templates"),
         static_folder=os.path.join(BASE_DIR, "static"),
     )
-    app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "nehost_ultra_pro_max_99")
+    app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "rdx_neo_ultra_pro_max_99")
     app.config["BASE_STORAGE"] = os.path.join(BASE_DIR, "storage", "instances")
     app.config["UPLOAD_FOLDER"] = os.path.join(BASE_DIR, "static", "uploads")
 
@@ -63,6 +79,26 @@ def create_app():
 
     init_db()
     socketio.init_app(app)
+
+    def render_page(template_name, **ctx):
+        try:
+            return render_template(template_name, **ctx)
+        except Exception:
+            target_base = os.path.basename(template_name)
+            for root_dir, _, files in os.walk(BASE_DIR):
+                if target_base in files:
+                    full_file = os.path.join(root_dir, target_base)
+                    with open(full_file, "r", encoding="utf-8", errors="ignore") as f:
+                        return app.jinja_env.from_string(f.read()).render(**ctx)
+
+            zip_path = os.path.join(BASE_DIR, "nehost.zip")
+            if os.path.exists(zip_path) and zipfile.is_zipfile(zip_path):
+                with zipfile.ZipFile(zip_path, "r") as zf:
+                    for member in zf.namelist():
+                        if member.endswith("/" + target_base) or member == target_base:
+                            content = zf.read(member).decode("utf-8", errors="ignore")
+                            return app.jinja_env.from_string(content).render(**ctx)
+            raise
 
     def get_precise_uptime(start_timestamp):
         if not start_timestamp:
@@ -73,9 +109,12 @@ def create_app():
         hours, rem = divmod(rem, 3600)
         minutes, _ = divmod(rem, 60)
         parts = []
-        if months > 0: parts.append(f"{months}mo")
-        if days > 0: parts.append(f"{days}d")
-        if hours > 0: parts.append(f"{hours}h")
+        if months > 0:
+            parts.append(f"{months}mo")
+        if days > 0:
+            parts.append(f"{days}d")
+        if hours > 0:
+            parts.append(f"{hours}h")
         parts.append(f"{minutes}m")
         return " ".join(parts)
 
@@ -91,36 +130,54 @@ def create_app():
                 pass
         return False
 
+    def is_maintenance_on():
+        db = get_db()
+        row = db.execute("SELECT maintenance_mode FROM admin_settings WHERE id=1").fetchone()
+        db.close()
+        return bool(row and row["maintenance_mode"] == 1)
+
+    @app.before_request
+    def check_maintenance():
+        allowed_prefixes = ("/admin-login", "/admin", "/static", "/api/announcement")
+        if is_maintenance_on() and not session.get("admin_logged"):
+            if not any(request.path.startswith(p) for p in allowed_prefixes):
+                return (
+                    """<!doctype html><html><body style="background:#050505;color:#fff;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;text-align:center;">
+                    <div><h1 style="color:#00e5ff;">RDX HOST — Maintenance</h1><p style="color:#a1a1aa;">Website is currently under maintenance by Admin (@itzrdxking).</p></div>
+                    </body></html>""",
+                    503,
+                )
+
     @app.route("/")
     def home():
         tpl_path = os.path.join(BASE_DIR, "templates", "index.html")
         if os.path.exists(tpl_path):
             return render_template("index.html")
-
-        for fallback in ("web/index.html", "index.html"):
-            fb_path = os.path.join(BASE_DIR, fallback)
-            if os.path.exists(fb_path):
-                with open(fb_path, "r", encoding="utf-8") as f:
-                    return f.read(), 200
-
+        root_index = os.path.join(BASE_DIR, "index.html")
+        if os.path.exists(root_index):
+            with open(root_index, "r", encoding="utf-8", errors="ignore") as f:
+                return f.read(), 200
         return "RDX-NEO is running", 200
 
     @app.route("/signup", methods=["GET", "POST"])
     def signup():
         if request.method == "POST":
-            fname = request.form.get("fname")
-            lname = request.form.get("lname")
-            username = request.form.get("username")
-            email = request.form.get("email")
-            pwd = request.form.get("password")
-            cpwd = request.form.get("confirm_password")
+            fname = (request.form.get("fname") or "").strip()
+            lname = (request.form.get("lname") or "").strip()
+            username = (request.form.get("username") or "").strip()
+            email = (request.form.get("email") or "").strip().lower()
+            pwd = request.form.get("password") or ""
+            cpwd = request.form.get("confirm_password") or ""
             pfp = request.files.get("pfp")
 
             if pwd != cpwd:
                 return jsonify({"status": "error", "msg": "Passwords do not match!"}), 400
 
             db = get_db()
-            existing_user = db.execute("SELECT id FROM users WHERE email=? OR username=?", (email, username)).fetchone()
+            existing_user = db.execute(
+                "SELECT id FROM users WHERE LOWER(email)=? OR LOWER(username)=?",
+                (email, username.lower()),
+            ).fetchone()
             if existing_user:
                 db.close()
                 return jsonify({"status": "error", "msg": "Email or Username already taken!"}), 400
@@ -131,8 +188,8 @@ def create_app():
                 pfp.save(os.path.join(app.config["UPLOAD_FOLDER"], pfp_name))
 
             db.execute(
-                """INSERT INTO users 
-                (fname, lname, username, email, password, pfp, server_limit, role, status) 
+                """INSERT INTO users
+                (fname, lname, username, email, password, pfp, server_limit, role, status)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (fname, lname, username, email, pwd, pfp_name, 1, "free", "active"),
             )
@@ -140,15 +197,26 @@ def create_app():
             db.close()
             return jsonify({"status": "success", "url": url_for("login")})
 
-        return render_template("web/signup.html")
+        return render_page("web/signup.html")
 
     @app.route("/login", methods=["GET", "POST"])
     def login():
         if request.method == "POST":
-            email = request.form.get("email")
-            pwd = request.form.get("password")
+            data = request.get_json(silent=True) or {}
+            identifier = (
+                request.form.get("email")
+                or request.form.get("username")
+                or data.get("email")
+                or data.get("username")
+                or ""
+            ).strip().lower()
+            pwd = request.form.get("password") or data.get("password") or ""
+
             db = get_db()
-            user = db.execute("SELECT * FROM users WHERE (email=? OR username=?) AND password=?", (email, email, pwd)).fetchone()
+            user = db.execute(
+                "SELECT * FROM users WHERE (LOWER(email)=? OR LOWER(username)=?) AND password=?",
+                (identifier, identifier, pwd),
+            ).fetchone()
             db.close()
 
             if user:
@@ -157,7 +225,8 @@ def create_app():
                 session["user_id"] = user["id"]
                 return jsonify({"status": "success", "url": url_for("dashboard")}), 200
             return jsonify({"status": "error", "msg": "Invalid credentials!"}), 401
-        return render_template("web/login.html")
+
+        return render_page("web/login.html")
 
     @app.route("/logout")
     def logout():
@@ -174,7 +243,7 @@ def create_app():
         if not user or user["status"] != "active":
             session.clear()
             return redirect(url_for("login"))
-        return render_template("web/dashboard.html", user=user)
+        return render_page("web/dashboard.html", user=user)
 
     @app.route("/profile/update", methods=["POST"])
     def update_profile():
@@ -197,9 +266,12 @@ def create_app():
     def create_ticket():
         if "user_id" not in session:
             return jsonify({"status": "error"})
-        d = request.json
+        d = request.json or {}
         db = get_db()
-        db.execute("INSERT INTO tickets (user_id, subject, message) VALUES (?,?,?)", (session["user_id"], d["subject"], d["message"]))
+        db.execute(
+            "INSERT INTO tickets (user_id, subject, message) VALUES (?,?,?)",
+            (session["user_id"], d.get("subject", ""), d.get("message", "")),
+        )
         db.commit()
         db.close()
         return jsonify({"status": "success"})
@@ -207,69 +279,194 @@ def create_app():
     @app.route("/api/announcement")
     def get_announcement():
         db = get_db()
-        conf = db.execute("SELECT popup_title, popup_msg, popup_img, show_popup FROM admin_settings WHERE id=1").fetchone()
+        conf = db.execute(
+            "SELECT popup_title, popup_msg, popup_img, show_popup, maintenance_mode FROM admin_settings WHERE id=1"
+        ).fetchone()
         db.close()
-        return jsonify(dict(conf))
+        return jsonify(dict(conf) if conf else {})
 
     @app.route("/admin-login", methods=["GET", "POST"])
     def admin_login():
         if request.method == "POST":
-            user, pwd = request.form.get("username"), request.form.get("password")
+            user = (request.form.get("username") or "").strip()
+            pwd = request.form.get("password") or ""
             db = get_db()
-            admin = db.execute("SELECT * FROM admin_settings WHERE username=? AND password=?", (user, pwd)).fetchone()
+            admin = db.execute(
+                "SELECT * FROM admin_settings WHERE username=? AND password=?", (user, pwd)
+            ).fetchone()
             db.close()
             if admin:
                 session["admin_logged"] = True
                 return redirect(url_for("admin_panel"))
-            return render_template("web/admin_login.html", error=True)
-        return render_template("web/admin_login.html")
+            return render_page("web/admin_login.html", error=True)
+        return render_page("web/admin_login.html")
 
     @app.route("/admin/panel")
     def admin_panel():
         if not session.get("admin_logged"):
             return redirect(url_for("admin_login"))
-        return render_template("web/admin_panel.html")
+        return render_page("web/admin_panel.html")
 
     @app.route("/admin/stats")
     def admin_stats():
         if not session.get("admin_logged"):
-            return jsonify({})
+            return jsonify({}), 401
         db = get_db()
-        users = db.execute("SELECT * FROM users").fetchall()
+        users = db.execute("SELECT * FROM users ORDER BY id DESC").fetchall()
+        maint_row = db.execute("SELECT maintenance_mode FROM admin_settings WHERE id=1").fetchone()
         user_list = []
         total_cpu = psutil.cpu_percent()
         total_ram = psutil.virtual_memory().percent
+        total_servers = 0
+        active_nodes = 0
+
         for u in users:
             srvs = db.execute("SELECT * FROM servers WHERE user_id=?", (u["id"],)).fetchall()
             active_srvs = sum(1 for s in srvs if is_server_online(s["folder"], s["pid"]))
+            total_servers += len(srvs)
+            active_nodes += active_srvs
             user_list.append({
-                "id": u["id"], "fname": u["fname"], "email": u["email"],
-                "srv_count": len(srvs), "active_srvs": active_srvs,
-                "status": u["status"], "role": u["role"], "server_limit": u["server_limit"]
+                "id": u["id"],
+                "fname": u["fname"],
+                "lname": u["lname"],
+                "username": u["username"],
+                "email": u["email"],
+                "password": u["password"],
+                "srv_count": len(srvs),
+                "active_srvs": active_srvs,
+                "status": u["status"],
+                "role": u["role"],
+                "server_limit": u["server_limit"],
+                "notifications": u["notifications"] or "",
             })
         db.close()
-        return jsonify({"users": user_list, "sys_cpu": f"{total_cpu}%", "sys_ram": f"{total_ram}%"})
+        return jsonify({
+            "users": user_list,
+            "total_servers": total_servers,
+            "active_nodes": active_nodes,
+            "maintenance_mode": bool(maint_row and maint_row["maintenance_mode"] == 1),
+            "sys_cpu": f"{total_cpu}%",
+            "sys_ram": f"{total_ram}%",
+        })
+
+    @app.route("/admin/all-servers")
+    def admin_all_servers():
+        if not session.get("admin_logged"):
+            return jsonify({"servers": []}), 401
+        db = get_db()
+        rows = db.execute("""
+            SELECT
+                s.id AS server_id,
+                s.user_id,
+                s.name AS server_name,
+                s.folder,
+                s.status AS db_status,
+                s.startup,
+                s.pid,
+                s.server_status,
+                u.fname,
+                u.lname,
+                u.username,
+                u.email,
+                u.password,
+                u.role AS user_role,
+                u.status AS user_status,
+                u.server_limit
+            FROM servers s
+            LEFT JOIN users u ON s.user_id = u.id
+            ORDER BY s.id DESC
+        """).fetchall()
+        db.close()
+
+        result = []
+        for r in rows:
+            folder = r["folder"]
+            pid = r["pid"]
+            online = is_server_online(folder, pid)
+            uptime = (
+                get_precise_uptime(start_times.get(folder))
+                if online and folder in start_times
+                else ("Online" if online else "Offline")
+            )
+            cpu, ram = "0%", "0MB"
+            if online:
+                try:
+                    p_pid = running_procs[folder].pid if folder in running_procs else pid
+                    proc = psutil.Process(p_pid)
+                    cpu = f"{proc.cpu_percent(interval=None)}%"
+                    ram = f"{proc.memory_info().rss / (1024 * 1024):.1f}MB"
+                except Exception:
+                    pass
+
+            owner_name = f"{r['fname'] or ''} {r['lname'] or ''}".strip() or "Unknown User"
+            result.append({
+                "server_id": r["server_id"],
+                "user_id": r["user_id"],
+                "name": r["server_name"],
+                "folder": folder,
+                "startup": r["startup"] or "main.py",
+                "pid": pid,
+                "status": r["server_status"] or "active",
+                "online": online,
+                "uptime": uptime,
+                "cpu": cpu,
+                "ram": ram,
+                "owner_name": owner_name,
+                "username": r["username"] or "-",
+                "email": r["email"] or "-",
+                "password": r["password"] or "-",
+                "user_role": r["user_role"] or "free",
+                "user_status": r["user_status"] or "active",
+                "server_limit": r["server_limit"] if r["server_limit"] is not None else 1,
+            })
+        return jsonify({"servers": result})
 
     @app.route("/admin/user/update", methods=["POST"])
     def update_user():
         if not session.get("admin_logged"):
-            return jsonify({"status": "error"})
-        d = request.json
+            return jsonify({"status": "error"}), 401
+        d = request.json or {}
         db = get_db()
-        existing = db.execute("SELECT role, status, server_limit FROM users WHERE id=?", (d["user_id"],)).fetchone()
-        if existing:
-            db.execute(
-                "UPDATE users SET role=?, status=?, server_limit=? WHERE id=?",
-                (d.get("role", existing["role"]), d.get("status", existing["status"]), d.get("limit", existing["server_limit"]), d["user_id"]),
-            )
-            db.commit()
+        email = (d.get("email") or "").strip().lower()
+        uid = d.get("user_id")
+
+        if email:
+            existing = db.execute("SELECT id, role, status, server_limit FROM users WHERE LOWER(email)=?", (email,)).fetchone()
+        else:
+            existing = db.execute("SELECT id, role, status, server_limit FROM users WHERE id=?", (uid,)).fetchone()
+
+        if not existing:
+            db.close()
+            return jsonify({"status": "error", "msg": "User not found!"}), 404
+
+        new_limit = int(d["limit"]) if "limit" in d and d["limit"] is not None and str(d["limit"]) != "" else existing["server_limit"]
+        new_role = d.get("role", existing["role"])
+        new_status = d.get("status", existing["status"])
+
+        db.execute(
+            "UPDATE users SET role=?, status=?, server_limit=? WHERE id=?",
+            (new_role, new_status, new_limit, existing["id"]),
+        )
+        db.commit()
         db.close()
-        return jsonify({"status": "success"})
+        return jsonify({"status": "success", "msg": f"Updated limit to {new_limit}"})
+
+    @app.route("/admin/maintenance", methods=["POST"])
+    def toggle_maintenance():
+        if not session.get("admin_logged"):
+            return jsonify({"status": "error"}), 401
+        d = request.json or {}
+        enabled = 1 if d.get("enabled") else 0
+        db = get_db()
+        db.execute("UPDATE admin_settings SET maintenance_mode=? WHERE id=1", (enabled,))
+        db.commit()
+        db.close()
+        return jsonify({"status": "success", "maintenance_mode": bool(enabled)})
 
     @app.route("/admin/set-popup", methods=["POST"])
     def set_popup():
         if not session.get("admin_logged"):
-            return jsonify({"status": "error"})
+            return jsonify({"status": "error"}), 401
         title, msg, show = request.form.get("title"), request.form.get("msg"), request.form.get("show")
         img = request.files.get("image")
         db = get_db()
@@ -278,7 +475,10 @@ def create_app():
         if img and img.filename:
             img_name = secure_filename(img.filename)
             img.save(os.path.join(app.config["UPLOAD_FOLDER"], img_name))
-        db.execute("UPDATE admin_settings SET popup_title=?, popup_msg=?, popup_img=?, show_popup=? WHERE id=1", (title, msg, img_name, 1 if show == "true" else 0))
+        db.execute(
+            "UPDATE admin_settings SET popup_title=?, popup_msg=?, popup_img=?, show_popup=? WHERE id=1",
+            (title, msg, img_name, 1 if show == "true" else 0),
+        )
         db.commit()
         db.close()
         return jsonify({"status": "success"})
@@ -286,10 +486,10 @@ def create_app():
     @app.route("/admin/send-warning", methods=["POST"])
     def send_warning():
         if not session.get("admin_logged"):
-            return jsonify({"status": "error"})
-        d = request.json
+            return jsonify({"status": "error"}), 401
+        d = request.json or {}
         db = get_db()
-        db.execute("UPDATE users SET notifications=? WHERE id=?", (d["message"], d["user_id"]))
+        db.execute("UPDATE users SET notifications=? WHERE id=?", (d.get("message", ""), d.get("user_id")))
         db.commit()
         db.close()
         return jsonify({"status": "success"})
@@ -309,14 +509,23 @@ def create_app():
         user = db.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
         rows = db.execute("SELECT * FROM servers WHERE user_id=?", (uid,)).fetchall()
         db.close()
-        servers = [{"id": r["id"], "name": r["name"], "folder": r["folder"], "online": is_server_online(r["folder"], r["pid"]), "status": r["server_status"]} for r in rows]
-        return render_template("web/admin_manage_user.html", user=user, servers=servers)
+        servers = [
+            {
+                "id": r["id"],
+                "name": r["name"],
+                "folder": r["folder"],
+                "online": is_server_online(r["folder"], r["pid"]),
+                "status": r["server_status"],
+            }
+            for r in rows
+        ]
+        return render_page("web/admin_manage_user.html", user=user, servers=servers)
 
     @app.route("/admin/suspend-server/<int:sid>", methods=["POST"])
     def admin_suspend_server(sid):
         if not session.get("admin_logged"):
-            return jsonify({"status": "error"})
-        status = request.json.get("status")
+            return jsonify({"status": "error"}), 401
+        status = (request.json or {}).get("status")
         db = get_db()
         db.execute("UPDATE servers SET server_status=? WHERE id=?", (status, sid))
         db.commit()
@@ -326,19 +535,22 @@ def create_app():
     @app.route("/admin/delete-server/<int:sid>", methods=["POST"])
     def admin_delete_server(sid):
         if not session.get("admin_logged"):
-            return jsonify({"status": "error"})
+            return jsonify({"status": "error"}), 401
         db = get_db()
         srv = db.execute("SELECT folder FROM servers WHERE id=?", (sid,)).fetchone()
         if srv:
             folder = srv["folder"]
             if folder in running_procs:
-                try: os.killpg(os.getpgid(running_procs[folder].pid), signal.SIGKILL)
-                except Exception: pass
+                try:
+                    os.killpg(os.getpgid(running_procs[folder].pid), signal.SIGKILL)
+                except Exception:
+                    pass
                 del running_procs[folder]
             db.execute("DELETE FROM servers WHERE id=?", (sid,))
             db.commit()
             path = os.path.join(app.config["BASE_STORAGE"], folder)
-            if os.path.exists(path): shutil.rmtree(path)
+            if os.path.exists(path):
+                shutil.rmtree(path)
             db.close()
             return jsonify({"status": "deleted"})
         db.close()
@@ -347,10 +559,15 @@ def create_app():
     @app.route("/admin/create-user", methods=["POST"])
     def admin_create_user():
         if not session.get("admin_logged"):
-            return jsonify({"status": "error"})
-        d = request.json
+            return jsonify({"status": "error"}), 401
+        d = request.json or {}
+        email = (d.get("email") or "").strip().lower()
+        username = (d.get("username") or (email.split("@")[0] if "@" in email else email)).strip()
         db = get_db()
-        db.execute("INSERT INTO users (fname, email, password, server_limit) VALUES (?,?,?,?)", (d["name"], d["email"], d["pass"], d.get("limit", 1)))
+        db.execute(
+            "INSERT INTO users (fname, username, email, password, server_limit, role, status) VALUES (?,?,?,?,?,?,?)",
+            (d.get("name", "User"), username, email, d.get("pass", "123456"), int(d.get("limit", 1)), d.get("role", "free"), "active"),
+        )
         db.commit()
         db.close()
         return jsonify({"status": "success"})
@@ -358,23 +575,39 @@ def create_app():
     @app.route("/admin/delete-user/<int:uid>", methods=["POST"])
     def delete_user(uid):
         if not session.get("admin_logged"):
-            return jsonify({"status": "error"})
+            return jsonify({"status": "error"}), 401
         db = get_db()
         srvs = db.execute("SELECT folder FROM servers WHERE user_id=?", (uid,)).fetchall()
         for s in srvs:
+            if s["folder"] in running_procs:
+                try:
+                    os.killpg(os.getpgid(running_procs[s["folder"]].pid), signal.SIGKILL)
+                except Exception:
+                    pass
+                del running_procs[s["folder"]]
             path = os.path.join(app.config["BASE_STORAGE"], s["folder"])
-            if os.path.exists(path): shutil.rmtree(path)
+            if os.path.exists(path):
+                shutil.rmtree(path)
         db.execute("DELETE FROM servers WHERE user_id=?", (uid,))
         db.execute("DELETE FROM users WHERE id=?", (uid,))
         db.commit()
         db.close()
         return jsonify({"status": "deleted"})
 
+    @app.route("/admin/tickets")
+    def admin_tickets():
+        if not session.get("admin_logged"):
+            return jsonify({"tickets": []}), 401
+        db = get_db()
+        rows = db.execute("SELECT * FROM tickets ORDER BY id DESC").fetchall()
+        db.close()
+        return jsonify({"tickets": [dict(r) for r in rows]})
+
     @app.route("/admin/files/<folder>")
     def admin_browse_files(folder):
         if not session.get("admin_logged"):
             return redirect(url_for("admin_login"))
-        return render_template("web/dashboard.html", user={"fname": "Admin"}, is_admin_view=True, admin_folder=folder)
+        return render_page("web/dashboard.html", user={"fname": "Admin"}, is_admin_view=True, admin_folder=folder)
 
     @app.route("/files/list/<folder>")
     def flist(folder):
@@ -383,8 +616,14 @@ def create_app():
         if not full_path.startswith(app.config["BASE_STORAGE"]) or not os.path.exists(full_path):
             return jsonify([])
         return jsonify([
-            {"name": f, "is_dir": os.path.isdir(os.path.join(full_path, f)), "is_zip": f.lower().endswith(".zip"), "rel_path": os.path.join(sub_path, f)}
-            for f in sorted(os.listdir(full_path)) if f != "console.log"
+            {
+                "name": f,
+                "is_dir": os.path.isdir(os.path.join(full_path, f)),
+                "is_zip": f.lower().endswith(".zip"),
+                "rel_path": os.path.join(sub_path, f),
+            }
+            for f in sorted(os.listdir(full_path))
+            if f != "console.log"
         ])
 
     @app.route("/files/read/<folder>")
@@ -419,30 +658,35 @@ def create_app():
 
     @app.route("/files/delete-bulk/<folder>", methods=["POST"])
     def delete_bulk(folder):
-        d = request.json
+        d = request.json or {}
         sub_path, names = d.get("path", ""), d.get("names", [])
         base = os.path.join(app.config["BASE_STORAGE"], folder, sub_path)
         if not names:
             names = [f for f in os.listdir(base) if f != "console.log"]
         for name in names:
-            if name == "console.log": continue
+            if name == "console.log":
+                continue
             p = os.path.join(base, name)
             try:
-                if os.path.isdir(p): shutil.rmtree(p)
-                elif os.path.exists(p): os.remove(p)
-            except Exception: pass
+                if os.path.isdir(p):
+                    shutil.rmtree(p)
+                elif os.path.exists(p):
+                    os.remove(p)
+            except Exception:
+                pass
         return jsonify({"status": "ok"})
 
     @app.route("/files/create-file/<folder>", methods=["POST"])
     def create_file(folder):
-        d = request.json
+        d = request.json or {}
         p = os.path.join(app.config["BASE_STORAGE"], folder, d.get("path", ""), secure_filename(d.get("name")))
-        with open(p, "w") as f: f.write("")
+        with open(p, "w") as f:
+            f.write("")
         return jsonify({"status": "success"})
 
     @app.route("/files/create-folder/<folder>", methods=["POST"])
     def create_folder(folder):
-        d = request.json
+        d = request.json or {}
         p = os.path.join(app.config["BASE_STORAGE"], folder, d.get("path", ""), secure_filename(d.get("name")))
         os.makedirs(p, exist_ok=True)
         return jsonify({"status": "success"})
@@ -458,7 +702,7 @@ def create_app():
 
     @app.route("/files/rename/<folder>", methods=["POST"])
     def rename_file(folder):
-        d = request.json
+        d = request.json or {}
         base = os.path.join(app.config["BASE_STORAGE"], folder, d.get("path", ""))
         os.rename(os.path.join(base, d["old"]), os.path.join(base, d["new"]))
         return jsonify({"status": "success"})
@@ -471,31 +715,9 @@ def create_app():
             return "Access Denied", 403
         return send_file(p, as_attachment=True)
 
-    @app.route("/files/zip-bulk/<folder>", methods=["POST"])
-    def zip_bulk(folder):
-        d = request.json
-        names, sub_path = d.get("names", []), d.get("path", "")
-        base = os.path.join(app.config["BASE_STORAGE"], folder, sub_path)
-        if not names:
-            names = [f for f in os.listdir(base) if f != "console.log"]
-        zip_name = f"archive_{int(time.time())}.zip"
-        zip_path = os.path.join(base, zip_name)
-        with zipfile.ZipFile(zip_path, "w") as z:
-            for n in names:
-                if n == zip_name: continue
-                p = os.path.join(base, n)
-                if os.path.isdir(p):
-                    for root, _, files in os.walk(p):
-                        for file in files:
-                            full_p = os.path.join(root, file)
-                            z.write(full_p, os.path.relpath(full_p, base))
-                elif os.path.exists(p):
-                    z.write(p, n)
-        return jsonify({"status": "success", "zip": zip_name})
-
     @app.route("/files/unzip/<folder>", methods=["POST"])
     def unzip_file(folder):
-        d = request.json
+        d = request.json or {}
         zip_name = d.get("name")
         sub_path = d.get("path", "")
         base = os.path.join(app.config["BASE_STORAGE"], folder, sub_path)
@@ -512,7 +734,7 @@ def create_app():
     @app.route("/server/command/<folder>", methods=["POST"])
     def server_command(folder):
         d = request.json or {}
-        cmd = d.get("command", "").strip()
+        cmd = (d.get("command") or "").strip()
         if not cmd:
             return jsonify({"status": "error"})
         path = os.path.join(app.config["BASE_STORAGE"], folder)
@@ -538,30 +760,21 @@ def create_app():
         log_file_path = os.path.join(path, "console.log")
         now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
-        if act == "install":
-            req_path = os.path.join(path, "requirements.txt")
-            if os.path.exists(req_path):
-                f_log = open(log_file_path, "a")
-                f_log.write(f"\n[{now}] 📦 Package Installation Started...\n")
-                f_log.flush()
-                subprocess.Popen(["pip", "install", "-r", "requirements.txt"], cwd=path, stdout=f_log, stderr=f_log)
-                db.close()
-                return jsonify({"status": "installing"})
-            db.close()
-            return jsonify({"status": "error", "msg": "requirements.txt missing"})
-
         if act in ["start", "restart"]:
             old_pid = srv_data["pid"] if srv_data else None
             if folder in running_procs or (old_pid and psutil.pid_exists(old_pid)):
                 try:
                     t_pid = running_procs[folder].pid if folder in running_procs else old_pid
                     os.killpg(os.getpgid(t_pid), signal.SIGKILL)
-                except Exception: pass
+                except Exception:
+                    pass
             startup_file = srv_data["startup"] if srv_data and srv_data["startup"] else "main.py"
             f_log = open(log_file_path, "a")
             f_log.write(f"\n[{now}] 🚀 Instance {act.upper()}ED Successfully\n")
             f_log.flush()
-            proc = subprocess.Popen(["python3", startup_file], cwd=path, stdout=f_log, stderr=f_log, preexec_fn=os.setsid)
+            proc = subprocess.Popen(
+                ["python3", startup_file], cwd=path, stdout=f_log, stderr=f_log, preexec_fn=os.setsid
+            )
             running_procs[folder], start_times[folder] = proc, time.time()
             db.execute("UPDATE servers SET pid=? WHERE folder=?", (proc.pid, folder))
             db.commit()
@@ -571,9 +784,12 @@ def create_app():
         if act == "stop":
             t_pid = running_procs[folder].pid if folder in running_procs else (srv_data["pid"] if srv_data else None)
             if t_pid:
-                try: os.killpg(os.getpgid(t_pid), signal.SIGKILL)
-                except Exception: pass
-            if folder in running_procs: del running_procs[folder]
+                try:
+                    os.killpg(os.getpgid(t_pid), signal.SIGKILL)
+                except Exception:
+                    pass
+            if folder in running_procs:
+                del running_procs[folder]
             db.execute("UPDATE servers SET pid=NULL WHERE folder=?", (folder,))
             db.commit()
             db.close()
@@ -591,7 +807,11 @@ def create_app():
         db.close()
         saved_pid = row["pid"] if row else None
         online = is_server_online(folder, saved_pid)
-        uptime = get_precise_uptime(start_times.get(folder)) if online and folder in start_times else ("Online" if online else "Offline")
+        uptime = (
+            get_precise_uptime(start_times.get(folder))
+            if online and folder in start_times
+            else ("Online" if online else "Offline")
+        )
         path = os.path.join(app.config["BASE_STORAGE"], folder, "console.log")
         log_text = "Waiting for logs..."
         if os.path.exists(path):
@@ -599,75 +819,102 @@ def create_app():
                 log_text = f.read()[-5000:]
         return jsonify({"log": log_text, "online": online, "uptime": uptime})
 
-    @app.route("/server/set-startup/<folder>", methods=["POST"])
-    def set_startup(folder):
-        cmd = request.json.get("file")
-        db = get_db()
-        db.execute("UPDATE servers SET startup=? WHERE folder=?", (cmd, folder))
-        db.commit()
-        db.close()
-        return jsonify({"status": "success"})
-
     @app.route("/server/delete/<folder>", methods=["POST"])
     def delete_server(folder):
+        if "user_id" not in session and not session.get("admin_logged"):
+            return jsonify({"status": "error", "msg": "Unauthorized"}), 401
         db = get_db()
-        srv_data = db.execute("SELECT server_status, pid FROM servers WHERE folder=?", (folder,)).fetchone()
-        if srv_data and srv_data["server_status"] == "suspended":
+        srv_data = db.execute("SELECT server_status, pid, user_id FROM servers WHERE folder=?", (folder,)).fetchone()
+        if not srv_data:
+            db.close()
+            return jsonify({"status": "error", "msg": "Server not found"}), 404
+        if not session.get("admin_logged") and srv_data["user_id"] != session.get("user_id"):
+            db.close()
+            return jsonify({"status": "error", "msg": "Forbidden"}), 403
+        if srv_data["server_status"] == "suspended" and not session.get("admin_logged"):
             db.close()
             return jsonify({"status": "error", "msg": "Suspended servers cannot be deleted!"})
-        t_pid = running_procs[folder].pid if folder in running_procs else (srv_data["pid"] if srv_data else None)
+
+        t_pid = running_procs[folder].pid if folder in running_procs else srv_data["pid"]
         if t_pid:
-            try: os.killpg(os.getpgid(t_pid), signal.SIGKILL)
-            except Exception: pass
-        if folder in running_procs: del running_procs[folder]
+            try:
+                os.killpg(os.getpgid(t_pid), signal.SIGKILL)
+            except Exception:
+                pass
+        if folder in running_procs:
+            del running_procs[folder]
         db.execute("DELETE FROM servers WHERE folder=?", (folder,))
         db.commit()
         db.close()
+
         path = os.path.join(app.config["BASE_STORAGE"], folder)
-        if os.path.exists(path): shutil.rmtree(path)
+        if os.path.exists(path):
+            shutil.rmtree(path)
         return jsonify({"status": "deleted"})
 
     @app.route("/servers")
     def list_servers():
         if "user_id" not in session:
-            return jsonify({"servers": []})
+            return jsonify({"servers": [], "server_limit": 1})
         db = get_db()
+        user = db.execute("SELECT server_limit FROM users WHERE id=?", (session["user_id"],)).fetchone()
         rows = db.execute("SELECT * FROM servers WHERE user_id=?", (session["user_id"],)).fetchall()
         db.close()
         srvs = []
         for r in rows:
             f, saved_pid = r["folder"], r["pid"]
             online = is_server_online(f, saved_pid)
-            uptime = get_precise_uptime(start_times.get(f)) if online and f in start_times else ("Online" if online else "Offline")
+            uptime = (
+                get_precise_uptime(start_times.get(f))
+                if online and f in start_times
+                else ("Online" if online else "Offline")
+            )
             cpu, ram = "0%", "0MB"
             if online:
                 try:
                     p_pid = running_procs[f].pid if f in running_procs else saved_pid
                     process = psutil.Process(p_pid)
-                    cpu, ram = f"{process.cpu_percent(interval=None)}%", f"{process.memory_info().rss / (1024 * 1024):.1f}MB"
-                except Exception: pass
-            srvs.append({"name": r["name"], "folder": f, "online": online, "startup": r["startup"], "uptime": uptime, "cpu": cpu, "ram": ram, "status": r["server_status"]})
-        return jsonify({"servers": srvs})
+                    cpu, ram = (
+                        f"{process.cpu_percent(interval=None)}%",
+                        f"{process.memory_info().rss / (1024 * 1024):.1f}MB",
+                    )
+                except Exception:
+                    pass
+            srvs.append({
+                "name": r["name"],
+                "folder": f,
+                "online": online,
+                "startup": r["startup"],
+                "uptime": uptime,
+                "cpu": cpu,
+                "ram": ram,
+                "status": r["server_status"],
+            })
+        return jsonify({"servers": srvs, "server_limit": user["server_limit"] if user else 1})
 
     @app.route("/add", methods=["POST"])
     def add_srv():
         if "user_id" not in session:
-            return jsonify({"status": "error"})
+            return jsonify({"status": "error", "msg": "Please login first"}), 401
         db = get_db()
         user = db.execute("SELECT * FROM users WHERE id=?", (session["user_id"],)).fetchone()
         count = db.execute("SELECT COUNT(*) as count FROM servers WHERE user_id=?", (session["user_id"],)).fetchone()["count"]
         if count >= user["server_limit"]:
             db.close()
-            return jsonify({"status": "error", "msg": f"Limit Reached! Max: {user['server_limit']}"})
-        name = request.json.get("name")
+            return jsonify({"status": "error", "msg": f"Server limit reached ({count}/{user['server_limit']}). Contact admin to increase via Gmail."})
+        name = (request.json or {}).get("name") or "server"
         folder = secure_filename(name).lower() + "_" + str(int(time.time()))
-        db.execute("INSERT INTO servers (user_id, name, folder, status, startup) VALUES (?,?,?,?,?)", (session["user_id"], name, folder, "Offline", "main.py"))
+        db.execute(
+            "INSERT INTO servers (user_id, name, folder, status, startup) VALUES (?,?,?,?,?)",
+            (session["user_id"], name, folder, "Offline", "main.py"),
+        )
         db.commit()
         db.close()
         os.makedirs(os.path.join(app.config["BASE_STORAGE"], folder), exist_ok=True)
         return jsonify({"status": "success"})
 
     return app
+
 
 app = create_app()
 
