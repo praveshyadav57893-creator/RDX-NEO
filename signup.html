@@ -45,10 +45,16 @@
       width: 100%; padding: 14px; background: var(--accent); color: #fff; border: none; border-radius: 12px;
       font-weight: 800; font-size: 14px; margin-top: 10px; cursor: pointer;
     }
-    .btn-signup:disabled { opacity: 0.45; cursor: not-allowed; }
+    .lock-status-red {
+      margin-top: 10px;
+      text-align: center;
+      color: #ff3b30;
+      font-size: 13px;
+      font-weight: 800;
+      line-height: 1.45;
+    }
     .footer-text { text-align: center; margin-top: 18px; font-size: 13px; color: var(--text-dim); }
     .footer-text a { color: var(--accent); text-decoration: none; font-weight: 700; }
-    .swal2-ios-custom { background: rgba(28, 28, 32, 0.96) !important; border-radius: 22px !important; color: #fff !important; }
   </style>
 </head>
 <body>
@@ -91,11 +97,12 @@
     <div class="form-group">
       <label>Profile Picture (Optional)</label>
       <input type="file" name="pfp" id="pfp" style="display:none;" onchange="updateFileName(this)">
-      <div class="file-btn" onclick="if(!IS_MAINTENANCE) document.getElementById('pfp').click()" id="file-label">
+      <div class="file-btn" onclick="document.getElementById('pfp').click()" id="file-label">
         <i class="fas fa-image"></i> Click to upload photo
       </div>
     </div>
     <button type="submit" class="btn-signup" id="signupBtn">REGISTER NOW</button>
+    <div id="lockMsg" class="lock-status-red"></div>
   </form>
 
   <div class="footer-text">
@@ -104,49 +111,12 @@
 </div>
 
 <script>
-const DEFAULT_CONTACT_URL = {{ (contact_url or 'https://t.me/itzrdxking') | tojson }};
-let IS_MAINTENANCE = {{ 'true' if maintenance_mode else 'false' }};
-let MAINT_MSG = {{ (maintenance_msg or 'Abhi RDX KING maintenance mode chal raha hai. Naya account create karna band hai.') | tojson }};
+const IS_MAINTENANCE = {{ 'true' if maintenance_mode else 'false' }};
+const DEFAULT_LOCK_MSG = {{ (lock_msg or 'अभी रजिस्टर बंद है — यह RDX KING (Owner) की तरफ से लॉक किया गया है।') | tojson }};
 
-function lockFormForMaintenance() {
-  IS_MAINTENANCE = true;
-  document.querySelectorAll('#signupForm input, #signupForm button').forEach(el => {
-    el.disabled = true;
-  });
+function showRedLockMessage(text) {
+  document.getElementById('lockMsg').textContent = text || DEFAULT_LOCK_MSG;
 }
-
-function showMaintenancePopup(msg, contactUrl) {
-  lockFormForMaintenance();
-  Swal.fire({
-    icon: 'info',
-    title: 'Maintenance Mode',
-    text: msg || MAINT_MSG,
-    allowOutsideClick: false,
-    allowEscapeKey: false,
-    showCancelButton: true,
-    confirmButtonText: '<i class="fa-brands fa-telegram"></i> Contact Admin / Developer',
-    cancelButtonText: '<i class="fa-solid fa-arrow-left"></i> Back',
-    confirmButtonColor: '#007aff',
-    customClass: { popup: 'swal2-ios-custom' }
-  }).then((result) => {
-    if (result.isConfirmed) {
-      window.open(contactUrl || DEFAULT_CONTACT_URL, '_blank');
-      showMaintenancePopup(msg, contactUrl);
-    } else {
-      if (window.history.length > 1) {
-        window.history.back();
-      } else {
-        window.location.href = '/';
-      }
-    }
-  });
-}
-
-document.addEventListener('DOMContentLoaded', () => {
-  if (IS_MAINTENANCE) {
-    showMaintenancePopup(MAINT_MSG, DEFAULT_CONTACT_URL);
-  }
-});
 
 function updateFileName(input) {
   const label = document.getElementById('file-label');
@@ -159,7 +129,7 @@ function updateFileName(input) {
 document.getElementById('signupForm').onsubmit = async (e) => {
   e.preventDefault();
   if (IS_MAINTENANCE) {
-    showMaintenancePopup(MAINT_MSG, DEFAULT_CONTACT_URL);
+    showRedLockMessage(DEFAULT_LOCK_MSG);
     return;
   }
 
@@ -173,8 +143,10 @@ document.getElementById('signupForm').onsubmit = async (e) => {
     const res = await fetch('/signup', { method: 'POST', body: formData });
     const result = await res.json();
 
-    if (res.status === 503 || result.status === 'maintenance') {
-      showMaintenancePopup(result.msg, result.contact_url);
+    if (res.status === 503 || result.status === 'locked') {
+      showRedLockMessage(result.msg || DEFAULT_LOCK_MSG);
+      btn.innerText = orig;
+      btn.disabled = false;
       return;
     }
 
