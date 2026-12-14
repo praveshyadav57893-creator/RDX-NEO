@@ -43,10 +43,16 @@
             width: 100%; padding: 16px; background: var(--accent); border: none; border-radius: 16px;
             color: #fff; font-size: 16px; font-weight: 700; cursor: pointer; margin-top: 8px;
         }
-        .btn-submit:disabled { opacity: 0.45; cursor: not-allowed; }
+        .lock-status-red {
+            margin-top: 10px;
+            text-align: center;
+            color: #ff3b30;
+            font-size: 13px;
+            font-weight: 800;
+            line-height: 1.45;
+        }
         .footer-link { margin-top: 22px; font-size: 13px; color: var(--text-secondary); }
         .footer-link a { color: var(--accent); text-decoration: none; font-weight: 700; }
-        .swal2-ios-custom { background: rgba(28, 28, 32, 0.96) !important; border-radius: 22px !important; color: #fff !important; }
     </style>
 </head>
 <body>
@@ -68,6 +74,7 @@
             <button type="submit" class="btn-submit" id="submitBtn">
                 <span>Secure Sign In</span>
             </button>
+            <div id="lockMsg" class="lock-status-red"></div>
         </form>
 
         <div class="footer-link">
@@ -76,49 +83,12 @@
     </div>
 
     <script>
-        const DEFAULT_CONTACT_URL = {{ (contact_url or 'https://t.me/itzrdxking') | tojson }};
-        let IS_MAINTENANCE = {{ 'true' if maintenance_mode else 'false' }};
-        let MAINT_MSG = {{ (maintenance_msg or 'Abhi RDX KING maintenance mode chal raha hai. Login abhi band hai.') | tojson }};
+        const IS_MAINTENANCE = {{ 'true' if maintenance_mode else 'false' }};
+        const DEFAULT_LOCK_MSG = {{ (lock_msg or 'अभी लॉगिन बंद है — यह RDX KING (Owner) की तरफ से लॉक किया गया है।') | tojson }};
 
-        function lockFormForMaintenance() {
-            IS_MAINTENANCE = true;
-            document.querySelectorAll('#authForm input, #authForm button').forEach(el => {
-                el.disabled = true;
-            });
+        function showRedLockMessage(text) {
+            document.getElementById('lockMsg').textContent = text || DEFAULT_LOCK_MSG;
         }
-
-        function showMaintenancePopup(msg, contactUrl) {
-            lockFormForMaintenance();
-            Swal.fire({
-                icon: 'info',
-                title: 'Maintenance Mode',
-                text: msg || MAINT_MSG,
-                allowOutsideClick: false,
-                allowEscapeKey: false,
-                showCancelButton: true,
-                confirmButtonText: '<i class="fa-brands fa-telegram"></i> Contact Admin / Developer',
-                cancelButtonText: '<i class="fa-solid fa-arrow-left"></i> Back',
-                confirmButtonColor: '#007aff',
-                customClass: { popup: 'swal2-ios-custom' }
-            }).then((result) => {
-                if (result.isConfirmed) {
-                    window.open(contactUrl || DEFAULT_CONTACT_URL, '_blank');
-                    showMaintenancePopup(msg, contactUrl);
-                } else {
-                    if (window.history.length > 1) {
-                        window.history.back();
-                    } else {
-                        window.location.href = '/';
-                    }
-                }
-            });
-        }
-
-        document.addEventListener('DOMContentLoaded', () => {
-            if (IS_MAINTENANCE) {
-                showMaintenancePopup(MAINT_MSG, DEFAULT_CONTACT_URL);
-            }
-        });
 
         function togglePassword() {
             const input = document.getElementById('passInput');
@@ -135,7 +105,7 @@
         async function handleAuth(e) {
             e.preventDefault();
             if (IS_MAINTENANCE) {
-                showMaintenancePopup(MAINT_MSG, DEFAULT_CONTACT_URL);
+                showRedLockMessage(DEFAULT_LOCK_MSG);
                 return;
             }
 
@@ -148,12 +118,14 @@
                 const response = await fetch('/login', { method: 'POST', body: formData });
                 const data = await response.json();
 
-                if (response.status === 503 || data.status === 'maintenance') {
-                    showMaintenancePopup(data.msg, data.contact_url);
+                if (response.status === 503 || data.status === 'locked') {
+                    showRedLockMessage(data.msg || DEFAULT_LOCK_MSG);
+                    btn.disabled = false;
+                    btn.innerText = 'Secure Sign In';
                 } else if (response.status === 200) {
                     Swal.fire({
                         icon: 'success', title: 'Identity Verified', text: 'Redirecting...',
-                        timer: 1300, showConfirmButton: false, customClass: { popup: 'swal2-ios-custom' }
+                        timer: 1300, showConfirmButton: false, background: '#1c1c1e', color: '#fff'
                     });
                     setTimeout(() => window.location.href = data.url, 1100);
                 } else if (response.status === 403) {
@@ -161,11 +133,11 @@
                         icon: 'error', title: 'Account Suspended',
                         text: data.msg || 'Contact @itzrdxking for appeal.',
                         showCancelButton: true,
-                        confirmButtonText: '<i class="fa-brands fa-telegram"></i> Contact Admin / Developer',
+                        confirmButtonText: 'Contact @itzrdxking',
                         cancelButtonText: 'Back',
-                        customClass: { popup: 'swal2-ios-custom' }
+                        background: '#1c1c1e', color: '#fff'
                     }).then((res) => {
-                        if (res.isConfirmed) window.open(data.contact_url || DEFAULT_CONTACT_URL, '_blank');
+                        if (res.isConfirmed) window.open('https://t.me/itzrdxking', '_blank');
                     });
                     btn.disabled = false;
                     btn.innerText = 'Secure Sign In';
@@ -173,13 +145,13 @@
                     Swal.fire({
                         icon: 'warning', title: 'Auth Failed',
                         text: data.msg || 'Invalid credentials provided.',
-                        customClass: { popup: 'swal2-ios-custom' }
+                        background: '#1c1c1e', color: '#fff'
                     });
                     btn.disabled = false;
                     btn.innerText = 'Secure Sign In';
                 }
             } catch (err) {
-                Swal.fire({ icon: 'error', title: 'System Error', text: 'Unable to reach server.', customClass: { popup: 'swal2-ios-custom' } });
+                Swal.fire({ icon: 'error', title: 'System Error', text: 'Unable to reach server.', background: '#1c1c1e', color: '#fff' });
                 btn.disabled = false;
                 btn.innerText = 'Secure Sign In';
             }
