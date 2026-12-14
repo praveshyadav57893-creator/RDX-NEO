@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=0">
-  <title>RDX HOST | Create Account</title>
+  <title>RDX KING HOST | Create Account</title>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/4.1.1/animate.min.css"/>
   <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
@@ -56,7 +56,7 @@
   <div class="logo-area">
     <div class="logo-icon"><i class="fas fa-bolt"></i></div>
     <h2>Create Account</h2>
-    <p>Join RDX HOST • 1 Free Server Included</p>
+    <p>Join RDX KING HOST • 1 Free Server Included</p>
   </div>
 
   <form id="signupForm" enctype="multipart/form-data">
@@ -106,7 +106,7 @@
 <script>
 const DEFAULT_CONTACT_URL = {{ (contact_url or 'https://t.me/itzrdxking') | tojson }};
 let IS_MAINTENANCE = {{ 'true' if maintenance_mode else 'false' }};
-let MAINT_MSG = {{ (maintenance_msg or 'Abhi maintenance mode chal raha hai. Naya account create karna band hai.') | tojson }};
+let MAINT_MSG = {{ (maintenance_msg or 'Abhi RDX KING maintenance mode chal raha hai. Naya account create karna band hai.') | tojson }};
 
 function lockFormForMaintenance() {
   IS_MAINTENANCE = true;
