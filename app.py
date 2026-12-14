@@ -10,6 +10,9 @@ running_procs = {}
 start_times = {}
 ADMIN_TELEGRAM_URL = "https://t.me/itzrdxking"
 
+SIGNUP_LOCK_MSG = "अभी रजिस्टर बंद है — यह RDX KING (Owner) की तरफ से लॉक किया गया है।"
+LOGIN_LOCK_MSG = "अभी लॉगिन बंद है — यह RDX KING (Owner) की तरफ से लॉक किया गया है।"
+
 BLOCKED_CMD_PATTERNS = [
     r"(^|\s)(cat|head|tail|less|more|nl|tac|base64|xxd|od|strings|cp|mv|rm|chmod|chown|ln|tar|zip|unzip|curl|wget|nc|ncat|socat|ssh|scp|sftp|perl|php|ruby|node|env|printenv|export|set|id|whoami|uname|ps|kill|pkill|killall|mount|umount|dd|mkfs|fdisk|iptables|ufw)(\s|$)",
     r"\.\./",
@@ -58,8 +61,6 @@ def init_db():
     db.execute("""CREATE TABLE IF NOT EXISTS admin_settings (
         id INTEGER PRIMARY KEY,
         username TEXT, password TEXT,
-        popup_title TEXT, popup_msg TEXT, popup_img TEXT,
-        show_popup INTEGER DEFAULT 0,
         maintenance_mode INTEGER DEFAULT 0
     )""")
 
@@ -118,14 +119,6 @@ def create_app():
                     full_file = os.path.join(root_dir, target_base)
                     with open(full_file, "r", encoding="utf-8", errors="ignore") as f:
                         return app.jinja_env.from_string(f.read()).render(**ctx)
-
-            zip_path = os.path.join(BASE_DIR, "nehost.zip")
-            if os.path.exists(zip_path) and zipfile.is_zipfile(zip_path):
-                with zipfile.ZipFile(zip_path, "r") as zf:
-                    for member in zf.namelist():
-                        if member.endswith("/" + target_base) or member == target_base:
-                            content = zf.read(member).decode("utf-8", errors="ignore")
-                            return app.jinja_env.from_string(content).render(**ctx)
             raise
 
     def can_access_folder(folder):
@@ -175,45 +168,6 @@ def create_app():
         db.close()
         return bool(row and row["maintenance_mode"] == 1)
 
-    @app.before_request
-    def check_maintenance():
-        if session.get("admin_logged"):
-            return None
-        if not is_maintenance_on():
-            return None
-
-        if request.path == "/signup":
-            msg = "Abhi RDX KING maintenance mode chal raha hai. Naya account create karna band hai."
-            if request.method == "POST":
-                return jsonify({
-                    "status": "maintenance",
-                    "msg": msg,
-                    "contact_url": ADMIN_TELEGRAM_URL,
-                }), 503
-            return render_page(
-                "web/signup.html",
-                maintenance_mode=True,
-                maintenance_msg=msg,
-                contact_url=ADMIN_TELEGRAM_URL,
-            ), 503
-
-        if request.path == "/login":
-            msg = "Abhi RDX KING maintenance mode chal raha hai. Login abhi band hai."
-            if request.method == "POST":
-                return jsonify({
-                    "status": "maintenance",
-                    "msg": msg,
-                    "contact_url": ADMIN_TELEGRAM_URL,
-                }), 503
-            return render_page(
-                "web/login.html",
-                maintenance_mode=True,
-                maintenance_msg=msg,
-                contact_url=ADMIN_TELEGRAM_URL,
-            ), 503
-
-        return None
-
     @app.route("/")
     def home():
         tpl_path = os.path.join(BASE_DIR, "templates", "index.html")
@@ -227,22 +181,11 @@ def create_app():
 
     @app.route("/signup", methods=["GET", "POST"])
     def signup():
-        if not session.get("admin_logged") and is_maintenance_on():
-            msg = "Abhi RDX KING maintenance mode chal raha hai. Naya account create karna band hai."
-            if request.method == "POST":
-                return jsonify({
-                    "status": "maintenance",
-                    "msg": msg,
-                    "contact_url": ADMIN_TELEGRAM_URL,
-                }), 503
-            return render_page(
-                "web/signup.html",
-                maintenance_mode=True,
-                maintenance_msg=msg,
-                contact_url=ADMIN_TELEGRAM_URL,
-            ), 503
-
+        maint = is_maintenance_on() and not session.get("admin_logged")
         if request.method == "POST":
+            if maint:
+                return jsonify({"status": "locked", "msg": SIGNUP_LOCK_MSG}), 503
+
             fname = (request.form.get("fname") or "").strip()
             lname = (request.form.get("lname") or "").strip()
             username = (request.form.get("username") or "").strip()
@@ -278,31 +221,15 @@ def create_app():
             db.close()
             return jsonify({"status": "success", "url": url_for("login")})
 
-        return render_page(
-            "web/signup.html",
-            maintenance_mode=False,
-            maintenance_msg="",
-            contact_url=ADMIN_TELEGRAM_URL,
-        )
+        return render_page("web/signup.html", maintenance_mode=maint, lock_msg=SIGNUP_LOCK_MSG)
 
     @app.route("/login", methods=["GET", "POST"])
     def login():
-        if not session.get("admin_logged") and is_maintenance_on():
-            msg = "Abhi RDX KING maintenance mode chal raha hai. Login abhi band hai."
-            if request.method == "POST":
-                return jsonify({
-                    "status": "maintenance",
-                    "msg": msg,
-                    "contact_url": ADMIN_TELEGRAM_URL,
-                }), 503
-            return render_page(
-                "web/login.html",
-                maintenance_mode=True,
-                maintenance_msg=msg,
-                contact_url=ADMIN_TELEGRAM_URL,
-            ), 503
-
+        maint = is_maintenance_on() and not session.get("admin_logged")
         if request.method == "POST":
+            if maint:
+                return jsonify({"status": "locked", "msg": LOGIN_LOCK_MSG}), 503
+
             data = request.get_json(silent=True) or {}
             identifier = (
                 request.form.get("email")
@@ -322,21 +249,12 @@ def create_app():
 
             if user:
                 if user["status"] == "banned":
-                    return jsonify({
-                        "status": "banned",
-                        "msg": "Your account is suspended!",
-                        "contact_url": ADMIN_TELEGRAM_URL,
-                    }), 403
+                    return jsonify({"status": "banned", "msg": "Your account is suspended!"}), 403
                 session["user_id"] = user["id"]
                 return jsonify({"status": "success", "url": url_for("dashboard")}), 200
             return jsonify({"status": "error", "msg": "Invalid credentials!"}), 401
 
-        return render_page(
-            "web/login.html",
-            maintenance_mode=False,
-            maintenance_msg="",
-            contact_url=ADMIN_TELEGRAM_URL,
-        )
+        return render_page("web/login.html", maintenance_mode=maint, lock_msg=LOGIN_LOCK_MSG)
 
     @app.route("/logout")
     def logout():
@@ -368,15 +286,6 @@ def create_app():
         db.commit()
         db.close()
         return jsonify({"status": "success"})
-
-    @app.route("/api/announcement")
-    def get_announcement():
-        db = get_db()
-        conf = db.execute(
-            "SELECT popup_title, popup_msg, popup_img, show_popup, maintenance_mode FROM admin_settings WHERE id=1"
-        ).fetchone()
-        db.close()
-        return jsonify(dict(conf) if conf else {})
 
     @app.route("/admin-login", methods=["GET", "POST"])
     def admin_login():
@@ -575,37 +484,6 @@ def create_app():
         db.close()
         return jsonify({"status": "success", "maintenance_mode": bool(enabled)})
 
-    @app.route("/admin/set-popup", methods=["POST"])
-    def set_popup():
-        if not session.get("admin_logged"):
-            return jsonify({"status": "error"}), 401
-        title, msg, show = request.form.get("title"), request.form.get("msg"), request.form.get("show")
-        img = request.files.get("image")
-        db = get_db()
-        old_data = db.execute("SELECT popup_img FROM admin_settings WHERE id=1").fetchone()
-        img_name = old_data["popup_img"] if old_data else None
-        if img and img.filename:
-            img_name = secure_filename(img.filename)
-            img.save(os.path.join(app.config["UPLOAD_FOLDER"], img_name))
-        db.execute(
-            "UPDATE admin_settings SET popup_title=?, popup_msg=?, popup_img=?, show_popup=? WHERE id=1",
-            (title, msg, img_name, 1 if show == "true" else 0),
-        )
-        db.commit()
-        db.close()
-        return jsonify({"status": "success"})
-
-    @app.route("/admin/send-warning", methods=["POST"])
-    def send_warning():
-        if not session.get("admin_logged"):
-            return jsonify({"status": "error"}), 401
-        d = request.json or {}
-        db = get_db()
-        db.execute("UPDATE users SET notifications=? WHERE id=?", (d.get("message", ""), d.get("user_id")))
-        db.commit()
-        db.close()
-        return jsonify({"status": "success"})
-
     @app.route("/admin/login-as/<int:uid>")
     def login_as(uid):
         if not session.get("admin_logged"):
@@ -667,22 +545,6 @@ def create_app():
             return jsonify({"status": "deleted"})
         db.close()
         return jsonify({"status": "error", "msg": "Server not found"})
-
-    @app.route("/admin/create-user", methods=["POST"])
-    def admin_create_user():
-        if not session.get("admin_logged"):
-            return jsonify({"status": "error"}), 401
-        d = request.json or {}
-        email = (d.get("email") or "").strip().lower()
-        username = (d.get("username") or (email.split("@")[0] if "@" in email else email)).strip()
-        db = get_db()
-        db.execute(
-            "INSERT INTO users (fname, username, email, password, server_limit, role, status) VALUES (?,?,?,?,?,?,?)",
-            (d.get("name", "User"), username, email, d.get("pass", "123456"), int(d.get("limit", 1)), d.get("role", "free"), "active"),
-        )
-        db.commit()
-        db.close()
-        return jsonify({"status": "success"})
 
     @app.route("/admin/delete-user/<int:uid>", methods=["POST"])
     def delete_user(uid):
