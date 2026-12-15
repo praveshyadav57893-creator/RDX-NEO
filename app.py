@@ -972,7 +972,7 @@ ADMIN_LOGIN_HTML = """<!doctype html>
     <h2>Admin Portal</h2>
     <p class="desc">RDX KING Authority Restricted Area</p>
 
-    <form method="POST" id="adminForm" onsubmit="handleAdminLogin()">
+    <form method="POST" action="/admin-login" id="adminForm" onsubmit="handleAdminLogin()">
       <div class="input-wrapper">
         <input name="username" placeholder="Admin Username" required>
         <i class="fas fa-user"></i>
@@ -1213,6 +1213,7 @@ ADMIN_PANEL_HTML = """<!doctype html>
 
   <script>
     let maintenanceEnabled = false;
+    let togglingMaint = false;
 
     function switchTab(tab, btn) {
       document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
@@ -1234,25 +1235,32 @@ ADMIN_PANEL_HTML = """<!doctype html>
     }
 
     async function toggleMaintenance() {
+      if (togglingMaint) return;
+      togglingMaint = true;
       const nextState = !maintenanceEnabled;
-      const res = await fetch('/admin/maintenance', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ enabled: nextState })
-      });
-      const data = await res.json();
-      if (data.status === 'success') {
-        maintenanceEnabled = !!data.maintenance_mode;
-        renderMaintBtn();
-        Swal.fire({ icon: 'success', title: maintenanceEnabled ? 'Maintenance ON' : 'Maintenance OFF', background: '#1c1c1e', color: '#fff', timer: 1200, showConfirmButton: false });
+      try {
+        const res = await fetch('/admin/maintenance', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ enabled: nextState ? 1 : 0 })
+        });
+        const data = await res.json();
+        if (data.status === 'success') {
+          maintenanceEnabled = Boolean(data.maintenance_mode);
+          renderMaintBtn();
+          Swal.fire({ icon: 'success', title: maintenanceEnabled ? 'Maintenance ON' : 'Maintenance OFF', background: '#1c1c1e', color: '#fff', timer: 1200, showConfirmButton: false });
+        }
+      } finally {
+        togglingMaint = false;
       }
     }
 
     async function loadStats() {
+      if (togglingMaint) return;
       const res = await fetch('/admin/stats');
       if (!res.ok) return;
       const data = await res.json();
-      maintenanceEnabled = !!data.maintenance_mode;
+      maintenanceEnabled = Boolean(data.maintenance_mode);
       renderMaintBtn();
       document.getElementById('statUsers').textContent = (data.users || []).length;
       document.getElementById('statServers').textContent = data.total_servers ?? 0;
@@ -1276,6 +1284,7 @@ ADMIN_PANEL_HTML = """<!doctype html>
     }
 
     async function loadServers() {
+      if (togglingMaint) return;
       const res = await fetch('/admin/all-servers');
       if (!res.ok) return;
       const data = await res.json();
@@ -1519,7 +1528,7 @@ def create_app():
         db = get_db()
         row = db.execute("SELECT maintenance_mode FROM admin_settings WHERE id=1").fetchone()
         db.close()
-        return bool(row and row["maintenance_mode"] == 1)
+        return bool(row and int(row["maintenance_mode"] or 0) == 1)
 
     @app.route("/")
     def home():
@@ -1707,7 +1716,7 @@ def create_app():
             "users": user_list,
             "total_servers": total_servers,
             "active_nodes": active_nodes,
-            "maintenance_mode": bool(maint_row and maint_row["maintenance_mode"] == 1),
+            "maintenance_mode": bool(maint_row and int(maint_row["maintenance_mode"] or 0) == 1),
             "sys_cpu": f"{total_cpu}%",
             "sys_ram": f"{total_ram}%",
         })
@@ -1822,13 +1831,20 @@ def create_app():
     def toggle_maintenance():
         if not session.get("admin_logged"):
             return jsonify({"status": "error"}), 401
-        d = request.json or {}
-        enabled = 1 if d.get("enabled") else 0
+        d = request.get_json(silent=True) or {}
+        raw_val = d.get("enabled")
+        if isinstance(raw_val, str):
+            enabled = 1 if raw_val.strip().lower() in ("1", "true", "on", "yes") else 0
+        else:
+            enabled = 1 if bool(raw_val) else 0
+
         db = get_db()
         db.execute("UPDATE admin_settings SET maintenance_mode=? WHERE id=1", (enabled,))
         db.commit()
+        row = db.execute("SELECT maintenance_mode FROM admin_settings WHERE id=1").fetchone()
         db.close()
-        return jsonify({"status": "success", "maintenance_mode": bool(enabled)})
+        actual = bool(row and int(row["maintenance_mode"] or 0) == 1)
+        return jsonify({"status": "success", "maintenance_mode": actual})
 
     @app.route("/admin/login-as/<int:uid>")
     def login_as(uid):
