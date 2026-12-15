@@ -1,5 +1,5 @@
 import os, re, shlex, sqlite3, zipfile, subprocess, signal, shutil, psutil, time, datetime, warnings
-from flask import Flask, render_template, request, redirect, url_for, session, jsonify, send_file
+from flask import Flask, render_template_string, request, redirect, url_for, session, jsonify, send_file
 from werkzeug.utils import secure_filename
 from flask_socketio import SocketIO
 
@@ -24,6 +24,1102 @@ BLOCKED_CMD_PATTERNS = [
     r"/var/",
     r"[;&|`$><]",
 ]
+
+INDEX_HTML = """<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=0">
+  <title>RDX KING HOST | Cloud & Bot Hosting</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap');
+    :root {
+      --bg: #050505;
+      --card: rgba(20, 22, 29, 0.85);
+      --border: rgba(255, 255, 255, 0.09);
+      --accent: #007aff;
+      --text-main: #ffffff;
+      --text-dim: #9ea3ae;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      background: var(--bg);
+      color: var(--text-main);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      padding: 24px;
+      text-align: center;
+      background-image:
+        radial-gradient(circle at 20% 20%, rgba(0, 122, 255, 0.14), transparent 45%),
+        radial-gradient(circle at 80% 80%, rgba(112, 0, 255, 0.14), transparent 45%);
+    }
+    .hero {
+      max-width: 620px;
+      width: 100%;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 28px;
+      padding: 40px 28px;
+      backdrop-filter: blur(18px);
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(0, 122, 255, 0.14);
+      color: #60a5fa;
+      font-size: 12px;
+      font-weight: 700;
+      margin-bottom: 16px;
+    }
+    h1 { margin: 0 0 10px; font-size: 34px; font-weight: 800; letter-spacing: -1px; }
+    p { margin: 0 0 28px; color: var(--text-dim); font-size: 15px; line-height: 1.6; }
+    .actions { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
+    .btn {
+      padding: 14px 22px;
+      border-radius: 14px;
+      font-weight: 700;
+      font-size: 14px;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      border: 1px solid var(--border);
+      color: #fff;
+      background: rgba(255,255,255,0.06);
+    }
+    .btn-primary { background: var(--accent); border-color: transparent; }
+  </style>
+</head>
+<body>
+  <div class="hero">
+    <div class="badge"><i class="fa-solid fa-crown"></i> RDX KING HOST</div>
+    <h1>Fast Cloud & Bot Hosting</h1>
+    <p>Deploy, monitor, manage files, and control live instances with RDX KING HOST.</p>
+    <div class="actions">
+      <a href="/login" class="btn btn-primary"><i class="fa-solid fa-right-to-bracket"></i> Login</a>
+      <a href="/signup" class="btn"><i class="fa-solid fa-user-plus"></i> Create Account</a>
+      <a href="/admin-login" class="btn"><i class="fa-solid fa-shield-halved"></i> Admin</a>
+    </div>
+  </div>
+</body>
+</html>
+"""
+
+LOGIN_HTML = """<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=0">
+    <title>RDX KING HOST | Secure Access</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/4.1.1/animate.min.css"/>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+        :root {
+            --accent: #007aff; --accent-glow: rgba(0, 122, 255, 0.4);
+            --bg: #000000; --card-bg: rgba(28, 28, 30, 0.65);
+            --border: rgba(255, 255, 255, 0.12); --input-bg: rgba(255, 255, 255, 0.06);
+            --text-secondary: #8e8e93;
+        }
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        body {
+            background-color: var(--bg); height: 100dvh; display: flex; justify-content: center;
+            align-items: center; overflow: hidden; color: #fff; font-family: 'Plus Jakarta Sans', sans-serif; margin: 0;
+        }
+        .login-card {
+            width: 92%; max-width: 420px; background: var(--card-bg); backdrop-filter: blur(28px);
+            border: 1px solid var(--border); border-radius: 30px; padding: 36px 28px; text-align: center;
+        }
+        .brand-icon {
+            width: 74px; height: 74px; background: linear-gradient(145deg, #1c1c1e, #2c2c2e);
+            border-radius: 20px; margin: 0 auto 18px; display: flex; align-items: center; justify-content: center;
+            font-size: 32px; color: var(--accent); border: 1px solid var(--border);
+        }
+        h2 { font-size: 28px; font-weight: 800; margin: 0 0 6px; }
+        .subtitle { color: var(--text-secondary); font-size: 14px; margin-bottom: 28px; }
+        .input-wrapper { position: relative; margin-bottom: 18px; }
+        .input-wrapper i.main-icon { position: absolute; left: 16px; top: 50%; transform: translateY(-50%); color: #636366; }
+        .input-wrapper input {
+            width: 100%; padding: 16px 46px 16px 48px; background: var(--input-bg);
+            border: 1px solid var(--border); border-radius: 16px; color: #fff; font-size: 15px; outline: none;
+        }
+        .input-wrapper input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-glow); }
+        .pass-toggle { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); color: #636366; cursor: pointer; }
+        .btn-submit {
+            width: 100%; padding: 16px; background: var(--accent); border: none; border-radius: 16px;
+            color: #fff; font-size: 16px; font-weight: 700; cursor: pointer; margin-top: 8px;
+        }
+        .lock-status-red {
+            margin-top: 10px;
+            text-align: center;
+            color: #ff3b30;
+            font-size: 13px;
+            font-weight: 800;
+            line-height: 1.45;
+        }
+        .footer-link { margin-top: 22px; font-size: 13px; color: var(--text-secondary); }
+        .footer-link a { color: var(--accent); text-decoration: none; font-weight: 700; }
+    </style>
+</head>
+<body>
+    <div class="login-card animate__animated animate__zoomIn">
+        <div class="brand-icon"><i class="fa-solid fa-shield-halved"></i></div>
+        <h2>RDX KING HOST</h2>
+        <p class="subtitle">Cloud Management & Security</p>
+
+        <form id="authForm" onsubmit="handleAuth(event)">
+            <div class="input-wrapper">
+                <input type="email" name="email" placeholder="Email Address" required autocomplete="email">
+                <i class="fa-solid fa-envelope-open main-icon"></i>
+            </div>
+            <div class="input-wrapper">
+                <input type="password" name="password" id="passInput" placeholder="Password" required>
+                <i class="fa-solid fa-key main-icon"></i>
+                <i class="fa-solid fa-eye-slash pass-toggle" onclick="togglePassword()"></i>
+            </div>
+            <button type="submit" class="btn-submit" id="submitBtn">
+                <span>Secure Sign In</span>
+            </button>
+            <div id="lockMsg" class="lock-status-red"></div>
+        </form>
+
+        <div class="footer-link">
+            New here? <a href="/signup">Create an account</a>
+        </div>
+    </div>
+
+    <script>
+        const IS_MAINTENANCE = {{ 'true' if maintenance_mode else 'false' }};
+        const DEFAULT_LOCK_MSG = {{ (lock_msg or 'अभी लॉगिन बंद है — यह RDX KING (Owner) की तरफ से लॉक किया गया है।') | tojson }};
+
+        function showRedLockMessage(text) {
+            document.getElementById('lockMsg').textContent = text || DEFAULT_LOCK_MSG;
+        }
+
+        function togglePassword() {
+            const input = document.getElementById('passInput');
+            const icon = document.querySelector('.pass-toggle');
+            if (input.type === 'password') {
+                input.type = 'text';
+                icon.classList.replace('fa-eye-slash', 'fa-eye');
+            } else {
+                input.type = 'password';
+                icon.classList.replace('fa-eye', 'fa-eye-slash');
+            }
+        }
+
+        async function handleAuth(e) {
+            e.preventDefault();
+            if (IS_MAINTENANCE) {
+                showRedLockMessage(DEFAULT_LOCK_MSG);
+                return;
+            }
+
+            const btn = document.getElementById('submitBtn');
+            btn.disabled = true;
+            btn.innerText = 'Verifying...';
+
+            try {
+                const formData = new FormData(e.target);
+                const response = await fetch('/login', { method: 'POST', body: formData });
+                const data = await response.json();
+
+                if (response.status === 503 || data.status === 'locked') {
+                    showRedLockMessage(data.msg || DEFAULT_LOCK_MSG);
+                    btn.disabled = false;
+                    btn.innerText = 'Secure Sign In';
+                } else if (response.status === 200) {
+                    Swal.fire({
+                        icon: 'success', title: 'Identity Verified', text: 'Redirecting...',
+                        timer: 1300, showConfirmButton: false, background: '#1c1c1e', color: '#fff'
+                    });
+                    setTimeout(() => window.location.href = data.url, 1100);
+                } else if (response.status === 403) {
+                    Swal.fire({
+                        icon: 'error', title: 'Account Suspended',
+                        text: data.msg || 'Contact @itzrdxking for appeal.',
+                        showCancelButton: true,
+                        confirmButtonText: 'Contact @itzrdxking',
+                        cancelButtonText: 'Back',
+                        background: '#1c1c1e', color: '#fff'
+                    }).then((res) => {
+                        if (res.isConfirmed) window.open('https://t.me/itzrdxking', '_blank');
+                    });
+                    btn.disabled = false;
+                    btn.innerText = 'Secure Sign In';
+                } else {
+                    Swal.fire({
+                        icon: 'warning', title: 'Auth Failed',
+                        text: data.msg || 'Invalid credentials provided.',
+                        background: '#1c1c1e', color: '#fff'
+                    });
+                    btn.disabled = false;
+                    btn.innerText = 'Secure Sign In';
+                }
+            } catch (err) {
+                Swal.fire({ icon: 'error', title: 'System Error', text: 'Unable to reach server.', background: '#1c1c1e', color: '#fff' });
+                btn.disabled = false;
+                btn.innerText = 'Secure Sign In';
+            }
+        }
+    </script>
+</body>
+</html>
+"""
+
+SIGNUP_HTML = """<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=0">
+  <title>RDX KING HOST | Create Account</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/4.1.1/animate.min.css"/>
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&display=swap');
+    :root {
+      --bg: #050505; --card: rgba(18, 18, 22, 0.78); --accent: #007aff;
+      --border: rgba(255, 255, 255, 0.08); --text-main: #ffffff; --text-dim: #a1a1aa;
+    }
+    * { box-sizing: border-box; outline: none; }
+    body {
+      margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; background: var(--bg); color: var(--text-main);
+      min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px;
+    }
+    .signup-box {
+      background: var(--card); backdrop-filter: blur(14px); padding: 30px; border-radius: 24px;
+      border: 1px solid var(--border); width: 100%; max-width: 450px;
+    }
+    .logo-area { text-align: center; margin-bottom: 22px; }
+    .logo-icon {
+      background: linear-gradient(135deg, #ff0055, #7000ff); width: 46px; height: 46px; border-radius: 12px;
+      display: inline-flex; align-items: center; justify-content: center; color: #fff; margin-bottom: 10px; font-size: 20px;
+    }
+    h2 { margin: 0; font-weight: 800; }
+    p { color: var(--text-dim); font-size: 13px; margin-top: 5px; }
+    .form-group { margin-bottom: 14px; }
+    .form-group label { display: block; font-size: 11px; font-weight: 700; color: var(--text-dim); margin-bottom: 6px; text-transform: uppercase; }
+    .input-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    input[type="text"], input[type="email"], input[type="password"] {
+      width: 100%; padding: 12px 14px; background: rgba(255,255,255,0.05); border: 1px solid var(--border);
+      border-radius: 12px; color: #fff; font-size: 14px;
+    }
+    input:focus { border-color: var(--accent); }
+    .file-btn {
+      background: rgba(255,255,255,0.05); border: 1px dashed var(--border); padding: 10px; border-radius: 12px;
+      width: 100%; color: var(--text-dim); font-size: 12px; cursor: pointer; text-align: center;
+    }
+    .btn-signup {
+      width: 100%; padding: 14px; background: var(--accent); color: #fff; border: none; border-radius: 12px;
+      font-weight: 800; font-size: 14px; margin-top: 10px; cursor: pointer;
+    }
+    .lock-status-red {
+      margin-top: 10px;
+      text-align: center;
+      color: #ff3b30;
+      font-size: 13px;
+      font-weight: 800;
+      line-height: 1.45;
+    }
+    .footer-text { text-align: center; margin-top: 18px; font-size: 13px; color: var(--text-dim); }
+    .footer-text a { color: var(--accent); text-decoration: none; font-weight: 700; }
+  </style>
+</head>
+<body>
+<div class="signup-box animate__animated animate__fadeInUp">
+  <div class="logo-area">
+    <div class="logo-icon"><i class="fas fa-bolt"></i></div>
+    <h2>Create Account</h2>
+    <p>Join RDX KING HOST • 1 Free Server Included</p>
+  </div>
+
+  <form id="signupForm" enctype="multipart/form-data">
+    <div class="input-row">
+      <div class="form-group">
+        <label>First Name</label>
+        <input type="text" name="fname" placeholder="Deepak" required>
+      </div>
+      <div class="form-group">
+        <label>Last Name</label>
+        <input type="text" name="lname" placeholder="Kumar" required>
+      </div>
+    </div>
+    <div class="form-group">
+      <label>Username</label>
+      <input type="text" name="username" placeholder="itzrdxking" required>
+    </div>
+    <div class="form-group">
+      <label>Email Address</label>
+      <input type="email" name="email" placeholder="name@example.com" required>
+    </div>
+    <div class="input-row">
+      <div class="form-group">
+        <label>Password</label>
+        <input type="password" name="password" placeholder="••••••••" required>
+      </div>
+      <div class="form-group">
+        <label>Confirm</label>
+        <input type="password" name="confirm_password" placeholder="••••••••" required>
+      </div>
+    </div>
+    <div class="form-group">
+      <label>Profile Picture (Optional)</label>
+      <input type="file" name="pfp" id="pfp" style="display:none;" onchange="updateFileName(this)">
+      <div class="file-btn" onclick="document.getElementById('pfp').click()" id="file-label">
+        <i class="fas fa-image"></i> Click to upload photo
+      </div>
+    </div>
+    <button type="submit" class="btn-signup" id="signupBtn">REGISTER NOW</button>
+    <div id="lockMsg" class="lock-status-red"></div>
+  </form>
+
+  <div class="footer-text">
+    Already have an account? <a href="/login">Login</a>
+  </div>
+</div>
+
+<script>
+const IS_MAINTENANCE = {{ 'true' if maintenance_mode else 'false' }};
+const DEFAULT_LOCK_MSG = {{ (lock_msg or 'अभी रजिस्टर बंद है — यह RDX KING (Owner) की तरफ से लॉक किया गया है।') | tojson }};
+
+function showRedLockMessage(text) {
+  document.getElementById('lockMsg').textContent = text || DEFAULT_LOCK_MSG;
+}
+
+function updateFileName(input) {
+  const label = document.getElementById('file-label');
+  if (input.files.length > 0) {
+    label.innerHTML = `<i class="fas fa-check"></i> ${input.files[0].name}`;
+    label.style.color = '#fff';
+  }
+}
+
+document.getElementById('signupForm').onsubmit = async (e) => {
+  e.preventDefault();
+  if (IS_MAINTENANCE) {
+    showRedLockMessage(DEFAULT_LOCK_MSG);
+    return;
+  }
+
+  const formData = new FormData(e.target);
+  const btn = document.getElementById('signupBtn');
+  const orig = btn.innerText;
+  btn.innerText = "CREATING ACCOUNT...";
+  btn.disabled = true;
+
+  try {
+    const res = await fetch('/signup', { method: 'POST', body: formData });
+    const result = await res.json();
+
+    if (res.status === 503 || result.status === 'locked') {
+      showRedLockMessage(result.msg || DEFAULT_LOCK_MSG);
+      btn.innerText = orig;
+      btn.disabled = false;
+      return;
+    }
+
+    if (result.status === 'success') {
+      Swal.fire({ title: 'Success!', text: 'Account created. You have 1 server limit.', icon: 'success', background: '#1c1c1e', color: '#fff' })
+        .then(() => { window.location.href = result.url; });
+    } else {
+      Swal.fire({ title: 'Error', text: result.msg, icon: 'error', background: '#1c1c1e', color: '#fff' });
+      btn.innerText = orig;
+      btn.disabled = false;
+    }
+  } catch (err) {
+    btn.innerText = orig;
+    btn.disabled = false;
+  }
+};
+</script>
+</body>
+</html>
+"""
+
+DASHBOARD_HTML = """<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=0">
+  <title>RDX KING HOST | Dashboard</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+    :root {
+      --bg: #050505; --card: rgba(20, 22, 29, 0.88); --border: rgba(255, 255, 255, 0.08);
+      --accent: #007aff; --success: #30d158; --danger: #ff453a; --text-main: #fff; --text-dim: #9ea3ae;
+    }
+    * { box-sizing: border-box; outline: none; }
+    body { margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; background: var(--bg); color: var(--text-main); min-height: 100vh; }
+    .topbar {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
+      padding: 14px 20px; background: rgba(12, 14, 20, 0.92); border-bottom: 1px solid var(--border);
+    }
+    .btn {
+      border: 1px solid var(--border); background: rgba(255,255,255,0.06); color: #fff;
+      padding: 9px 13px; border-radius: 11px; font-weight: 700; font-size: 12px; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 6px; text-decoration: none;
+    }
+    .btn-primary { background: var(--accent); border-color: transparent; }
+    .btn-success { background: rgba(48,209,88,0.16); color: var(--success); border-color: rgba(48,209,88,0.35); }
+    .btn-danger { background: rgba(255,69,58,0.16); color: var(--danger); border-color: rgba(255,69,58,0.35); }
+    .container { max-width: 1280px; margin: 0 auto; padding: 20px; }
+    .srv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; margin-bottom: 20px; }
+    .srv-card { background: var(--card); border: 1px solid var(--border); border-radius: 18px; padding: 16px; }
+    .workspace { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+    .box { background: var(--card); border: 1px solid var(--border); border-radius: 18px; padding: 16px; }
+    pre.console {
+      background: #07080b; border: 1px solid var(--border); border-radius: 12px; padding: 12px;
+      min-height: 220px; max-height: 360px; overflow: auto; font-size: 12px; color: #d1d5db; white-space: pre-wrap;
+    }
+    input, textarea {
+      width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border);
+      background: rgba(255,255,255,0.05); color: #fff; font-size: 13px; margin-bottom: 10px;
+    }
+    .file-row { display: flex; justify-content: space-between; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div>
+      <strong>RDX KING HOST</strong> • <span id="limitText">Limit: 0/1</span>
+    </div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      <button class="btn btn-primary" onclick="createServer()"><i class="fa-solid fa-plus"></i> New Server</button>
+      {% if is_admin_view %}
+      <a href="/admin/panel" class="btn">Back to Admin</a>
+      {% else %}
+      <a href="/logout" class="btn">Logout</a>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="container">
+    <div class="srv-grid" id="serversList"></div>
+
+    <div class="workspace" id="panelWorkspace" style="display:none;">
+      <div class="box">
+        <h3 id="activeSrvTitle" style="margin-top:0;">Server</h3>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
+          <button class="btn btn-success" onclick="srvAction('start')"><i class="fa-solid fa-play"></i> Start</button>
+          <button class="btn" onclick="srvAction('restart')"><i class="fa-solid fa-rotate-right"></i> Restart</button>
+          <button class="btn btn-danger" onclick="srvAction('stop')"><i class="fa-solid fa-stop"></i> Stop</button>
+          <button class="btn btn-danger" onclick="deleteCurrentServer()"><i class="fa-solid fa-trash"></i> Delete</button>
+        </div>
+        <pre class="console" id="consoleOut">Waiting for logs...</pre>
+        <div style="display:flex; gap:8px;">
+          <input type="text" id="cmdInput" placeholder="pip install flask / ls / pwd" style="margin-bottom:0;">
+          <button class="btn btn-primary" onclick="runCmd()">Run</button>
+        </div>
+      </div>
+
+      <div class="box">
+        <h3 style="margin-top:0;">File Manager</h3>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+          <input type="text" id="newFileName" placeholder="main.py" style="width:auto; flex:1; margin-bottom:0;">
+          <button class="btn btn-primary" onclick="makeFile()">+ File</button>
+          <input type="file" id="uploadInput" style="display:none;" onchange="uploadFile(this)">
+          <button class="btn" onclick="document.getElementById('uploadInput').click()">Upload</button>
+        </div>
+        <div id="filesList" style="max-height:170px; overflow:auto; margin-bottom:12px;"></div>
+        <input type="text" id="editingFile" placeholder="Selected file name">
+        <textarea id="fileEditor" rows="7" placeholder="File content..."></textarea>
+        <button class="btn btn-success" onclick="saveFileContent()">Save File</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const IS_ADMIN_VIEW = {{ 'true' if is_admin_view else 'false' }};
+    const FIXED_FOLDER = {{ (admin_folder or '') | tojson }};
+    let currentFolder = FIXED_FOLDER || '';
+    let logTimer = null;
+
+    async function loadServers() {
+      if (IS_ADMIN_VIEW && FIXED_FOLDER) {
+        selectServer(FIXED_FOLDER, FIXED_FOLDER);
+        return;
+      }
+      const res = await fetch('/servers');
+      const data = await res.json();
+      const srvs = data.servers || [];
+      document.getElementById('limitText').textContent = `Servers: ${srvs.length}/${data.server_limit ?? 1}`;
+      document.getElementById('serversList').innerHTML = srvs.map(s => `
+        <div class="srv-card">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <strong>${s.name}</strong>
+            <span style="color:${s.online ? '#30d158' : '#ff453a'}; font-size:12px; font-weight:700;">${s.online ? 'ONLINE' : 'OFFLINE'}</span>
+          </div>
+          <div style="font-size:12px; color:#9ea3ae; margin:6px 0 12px;">${s.folder} • ${s.uptime}</div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button class="btn btn-primary" onclick="selectServer('${s.folder}', '${s.name}')">Manage</button>
+            <button class="btn btn-danger" onclick="deleteServerByFolder('${s.folder}')">Delete</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    async function createServer() {
+      const { value: name } = await Swal.fire({
+        title: 'New Server Name', input: 'text', inputPlaceholder: 'my-bot',
+        background: '#1c1c1e', color: '#fff', showCancelButton: true
+      });
+      if (!name) return;
+      const res = await fetch('/add', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name })
+      });
+      const data = await res.json();
+      if (data.status === 'success') loadServers();
+      else Swal.fire({ icon: 'error', title: data.msg || 'Failed', background: '#1c1c1e', color: '#fff' });
+    }
+
+    async function deleteServerByFolder(folder) {
+      const res = await fetch(`/server/delete/${folder}`, { method: 'POST' });
+      const data = await res.json();
+      if (data.status === 'deleted') {
+        if (currentFolder === folder) {
+          currentFolder = '';
+          document.getElementById('panelWorkspace').style.display = 'none';
+        }
+        loadServers();
+      }
+    }
+
+    async function deleteCurrentServer() {
+      if (currentFolder) await deleteServerByFolder(currentFolder);
+    }
+
+    function selectServer(folder, name) {
+      currentFolder = folder;
+      document.getElementById('panelWorkspace').style.display = 'grid';
+      document.getElementById('activeSrvTitle').textContent = `${name} (${folder})`;
+      refreshLogAndFiles();
+      if (logTimer) clearInterval(logTimer);
+      logTimer = setInterval(refreshLogAndFiles, 2500);
+    }
+
+    async function refreshLogAndFiles() {
+      if (!currentFolder) return;
+      const lRes = await fetch(`/server/log/${currentFolder}`);
+      if (lRes.ok) {
+        const lData = await lRes.json();
+        document.getElementById('consoleOut').textContent = lData.log || '';
+      }
+      const fRes = await fetch(`/files/list/${currentFolder}?path=`);
+      if (fRes.ok) {
+        const files = await fRes.json();
+        document.getElementById('filesList').innerHTML = files.map(f => `
+          <div class="file-row">
+            <span>${f.name}</span>
+            ${f.is_dir ? '' : `<button class="btn" onclick="openFile('${f.name}')">Edit</button>`}
+          </div>
+        `).join('');
+      }
+    }
+
+    async function srvAction(act) {
+      if (!currentFolder) return;
+      await fetch(`/server/action/${currentFolder}/${act}`, { method: 'POST' });
+      refreshLogAndFiles();
+    }
+
+    async function runCmd() {
+      const cmd = document.getElementById('cmdInput').value.trim();
+      if (!currentFolder || !cmd) return;
+      await fetch(`/server/command/${currentFolder}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ command: cmd })
+      });
+      document.getElementById('cmdInput').value = '';
+      setTimeout(refreshLogAndFiles, 500);
+    }
+
+    async function makeFile() {
+      const name = document.getElementById('newFileName').value.trim();
+      if (!currentFolder || !name) return;
+      await fetch(`/files/create-file/${currentFolder}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, path: '' })
+      });
+      document.getElementById('newFileName').value = '';
+      refreshLogAndFiles();
+    }
+
+    async function uploadFile(input) {
+      if (!currentFolder || !input.files.length) return;
+      const fd = new FormData();
+      fd.append('file', input.files[0]);
+      fd.append('path', '');
+      await fetch(`/files/upload/${currentFolder}`, { method: 'POST', body: fd });
+      input.value = '';
+      refreshLogAndFiles();
+    }
+
+    async function openFile(name) {
+      const res = await fetch(`/files/read/${currentFolder}?name=${encodeURIComponent(name)}&path=`);
+      const data = await res.json();
+      document.getElementById('editingFile').value = name;
+      document.getElementById('fileEditor').value = data.content || '';
+    }
+
+    async function saveFileContent() {
+      const name = document.getElementById('editingFile').value.trim();
+      const content = document.getElementById('fileEditor').value;
+      if (!currentFolder || !name) return;
+      await fetch(`/files/save/${currentFolder}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, path: '', content })
+      });
+      Swal.fire({ icon: 'success', title: 'Saved', background: '#1c1c1e', color: '#fff', timer: 900, showConfirmButton: false });
+      refreshLogAndFiles();
+    }
+
+    loadServers();
+  </script>
+</body>
+</html>
+"""
+
+ADMIN_LOGIN_HTML = """<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=0">
+  <title>RDX KING HOST | Admin Login</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap');
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; background: #050505; color: #fff;
+      min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px;
+    }
+    .card {
+      width: 100%; max-width: 390px; background: rgba(20, 22, 29, 0.9);
+      border: 1px solid rgba(255,255,255,0.09); border-radius: 26px; padding: 32px 24px; text-align: center;
+    }
+    input {
+      width: 100%; padding: 14px; border-radius: 14px; border: 1px solid rgba(255,255,255,0.1);
+      background: rgba(255,255,255,0.05); color: #fff; font-size: 14px; margin-bottom: 14px;
+    }
+    button {
+      width: 100%; padding: 14px; border-radius: 14px; border: none; background: #007aff;
+      color: #fff; font-weight: 800; font-size: 15px; cursor: pointer;
+    }
+    .err { color: #ff453a; font-size: 13px; font-weight: 700; margin-bottom: 12px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2 style="margin:0 0 6px;">RDX KING ADMIN</h2>
+    <p style="color:#9ea3ae; font-size:13px; margin:0 0 22px;">Restricted Control Access</p>
+    {% if error %}
+    <div class="err">Invalid admin username or password!</div>
+    {% endif %}
+    <form method="POST" action="/admin-login">
+      <input type="text" name="username" placeholder="Admin Username" required>
+      <input type="password" name="password" placeholder="Admin Password" required>
+      <button type="submit">Login to Admin Panel</button>
+    </form>
+  </div>
+</body>
+</html>
+"""
+
+ADMIN_PANEL_HTML = """<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=0">
+  <title>RDX KING HOST | Admin Control Center</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/4.1.1/animate.min.css"/>
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+    :root {
+      --bg: #050505;
+      --card: rgba(20, 22, 29, 0.86);
+      --border: rgba(255, 255, 255, 0.08);
+      --accent: #007aff;
+      --success: #30d158;
+      --danger: #ff453a;
+      --text-main: #ffffff;
+      --text-dim: #9ea3ae;
+    }
+    * { box-sizing: border-box; outline: none; }
+    body {
+      margin: 0;
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      background: var(--bg);
+      color: var(--text-main);
+      min-height: 100vh;
+    }
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 16px 22px;
+      background: rgba(10, 12, 16, 0.92);
+      backdrop-filter: blur(16px);
+      border-bottom: 1px solid var(--border);
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-badge {
+      width: 42px; height: 42px; border-radius: 12px;
+      background: linear-gradient(135deg, #007aff, #5856d6);
+      display: flex; align-items: center; justify-content: center; font-size: 18px;
+    }
+    .brand h1 { margin: 0; font-size: 18px; font-weight: 800; }
+    .brand p { margin: 2px 0 0; font-size: 12px; color: var(--text-dim); }
+    .top-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .btn {
+      border: 1px solid var(--border);
+      background: rgba(255,255,255,0.06);
+      color: #fff;
+      padding: 10px 14px;
+      border-radius: 12px;
+      font-weight: 700;
+      font-size: 12px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      text-decoration: none;
+    }
+    .btn-primary { background: var(--accent); border-color: transparent; }
+    .btn-success { background: rgba(48,209,88,0.16); color: var(--success); border-color: rgba(48,209,88,0.35); }
+    .btn-danger { background: rgba(255,69,58,0.16); color: var(--danger); border-color: rgba(255,69,58,0.35); }
+    .container { max-width: 1360px; margin: 0 auto; padding: 22px; }
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 14px;
+      margin-bottom: 22px;
+    }
+    .stat-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 16px;
+    }
+    .stat-label { font-size: 11px; color: var(--text-dim); text-transform: uppercase; font-weight: 700; }
+    .stat-val { font-size: 24px; font-weight: 800; margin-top: 6px; }
+    .tabs { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 18px; }
+    .tab-btn {
+      padding: 10px 16px; border-radius: 12px; border: 1px solid var(--border);
+      background: rgba(255,255,255,0.04); color: var(--text-dim); font-weight: 700; font-size: 13px; cursor: pointer;
+    }
+    .tab-btn.active { background: var(--accent); color: #fff; border-color: transparent; }
+    .panel-card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 20px; padding: 18px; margin-bottom: 20px;
+    }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; min-width: 820px; }
+    th, td { padding: 12px 10px; border-bottom: 1px solid var(--border); text-align: left; font-size: 13px; vertical-align: middle; }
+    th { color: var(--text-dim); font-size: 11px; text-transform: uppercase; }
+    .badge { padding: 4px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; display: inline-block; }
+    .badge-on { background: rgba(48,209,88,0.16); color: var(--success); }
+    .badge-off { background: rgba(255,69,58,0.16); color: var(--danger); }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; }
+    input {
+      width: 100%; padding: 11px 13px; border-radius: 12px;
+      border: 1px solid var(--border); background: rgba(255,255,255,0.05); color: #fff; font-size: 13px; margin-bottom: 12px;
+    }
+    label { display: block; font-size: 11px; font-weight: 700; color: var(--text-dim); text-transform: uppercase; margin-bottom: 6px; }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="brand">
+      <div class="brand-badge"><i class="fa-solid fa-crown"></i></div>
+      <div>
+        <h1>RDX KING HOST ADMIN</h1>
+        <p>Full Control Panel • @itzrdxking</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button id="maintToggleBtn" class="btn btn-danger" onclick="toggleMaintenance()">
+        <i class="fa-solid fa-screwdriver-wrench"></i> Maintenance: OFF
+      </button>
+      <a href="/logout" class="btn"><i class="fa-solid fa-right-from-bracket"></i> Logout</a>
+    </div>
+  </div>
+
+  <div class="container">
+    <div class="stats-grid">
+      <div class="stat-card"><div class="stat-label">Total Users</div><div class="stat-val" id="statUsers">0</div></div>
+      <div class="stat-card"><div class="stat-label">Total Servers</div><div class="stat-val" id="statServers">0</div></div>
+      <div class="stat-card"><div class="stat-label">Active Nodes</div><div class="stat-val" id="statActive">0</div></div>
+      <div class="stat-card"><div class="stat-label">CPU / RAM</div><div class="stat-val" id="statSys">0% / 0%</div></div>
+    </div>
+
+    <div class="tabs">
+      <button class="tab-btn active" onclick="switchTab('servers', this)">All Servers</button>
+      <button class="tab-btn" onclick="switchTab('users', this)">Users & Limit</button>
+      <button class="tab-btn" onclick="switchTab('settings', this)">Admin Credentials</button>
+    </div>
+
+    <div id="tab-servers" class="panel-card">
+      <h3 style="margin-top:0;">All Hosted Servers</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Server</th>
+              <th>Owner</th>
+              <th>Email / Password</th>
+              <th>Status</th>
+              <th>Uptime / CPU / RAM</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="serversTbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="tab-users" class="panel-card" style="display:none;">
+      <h3 style="margin-top:0;">Update User Server Limit (By Gmail)</h3>
+      <div class="grid-2" style="margin-bottom:18px;">
+        <div>
+          <label>User Gmail Address</label>
+          <input type="email" id="limitEmail" placeholder="user@example.com">
+        </div>
+        <div>
+          <label>New Server Limit</label>
+          <input type="number" id="limitValue" min="0" placeholder="3">
+        </div>
+      </div>
+      <button class="btn btn-primary" onclick="updateLimitByGmail()"><i class="fa-solid fa-envelope"></i> Save Limit via Gmail</button>
+
+      <hr style="border-color:var(--border); margin:22px 0;">
+      <h3 style="margin-top:0;">Registered Users</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>User</th>
+              <th>Email</th>
+              <th>Limit</th>
+              <th>Servers</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="usersTbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="tab-settings" class="panel-card" style="display:none;">
+      <h3 style="margin-top:0;">Change Admin Credentials</h3>
+      <div class="grid-2">
+        <div>
+          <label>New Admin Username</label>
+          <input type="text" id="newAdminUser" placeholder="New username">
+        </div>
+        <div>
+          <label>New Admin Password</label>
+          <input type="password" id="newAdminPass" placeholder="New password">
+        </div>
+      </div>
+      <button class="btn btn-primary" onclick="changeAdminCreds()">Update Credentials</button>
+    </div>
+  </div>
+
+  <script>
+    let maintenanceEnabled = false;
+
+    function switchTab(tab, btn) {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById('tab-servers').style.display = tab === 'servers' ? 'block' : 'none';
+      document.getElementById('tab-users').style.display = tab === 'users' ? 'block' : 'none';
+      document.getElementById('tab-settings').style.display = tab === 'settings' ? 'block' : 'none';
+    }
+
+    function renderMaintBtn() {
+      const btn = document.getElementById('maintToggleBtn');
+      if (maintenanceEnabled) {
+        btn.className = 'btn btn-success';
+        btn.innerHTML = '<i class="fa-solid fa-screwdriver-wrench"></i> Maintenance: ON';
+      } else {
+        btn.className = 'btn btn-danger';
+        btn.innerHTML = '<i class="fa-solid fa-screwdriver-wrench"></i> Maintenance: OFF';
+      }
+    }
+
+    async function toggleMaintenance() {
+      const nextState = !maintenanceEnabled;
+      const res = await fetch('/admin/maintenance', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled: nextState })
+      });
+      const data = await res.json();
+      if (data.status === 'success') {
+        maintenanceEnabled = !!data.maintenance_mode;
+        renderMaintBtn();
+        Swal.fire({ icon: 'success', title: maintenanceEnabled ? 'Maintenance ON' : 'Maintenance OFF', background: '#1c1c1e', color: '#fff', timer: 1200, showConfirmButton: false });
+      }
+    }
+
+    async function loadStats() {
+      const res = await fetch('/admin/stats');
+      if (!res.ok) return;
+      const data = await res.json();
+      maintenanceEnabled = !!data.maintenance_mode;
+      renderMaintBtn();
+      document.getElementById('statUsers').textContent = (data.users || []).length;
+      document.getElementById('statServers').textContent = data.total_servers ?? 0;
+      document.getElementById('statActive').textContent = data.active_nodes ?? 0;
+      document.getElementById('statSys').textContent = `${data.sys_cpu || '0%'} / ${data.sys_ram || '0%'}`;
+
+      const utb = document.getElementById('usersTbody');
+      utb.innerHTML = (data.users || []).map(u => `
+        <tr>
+          <td>#${u.id}</td>
+          <td>${u.fname || ''} ${u.lname || ''} (@${u.username || '-'})</td>
+          <td>${u.email || '-'}</td>
+          <td>${u.server_limit}</td>
+          <td>${u.srv_count} (${u.active_srvs} online)</td>
+          <td>
+            <a class="btn" href="/admin/manage-user/${u.id}">Manage</a>
+            <button class="btn btn-danger" onclick="deleteUser(${u.id})">Delete</button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    async function loadServers() {
+      const res = await fetch('/admin/all-servers');
+      if (!res.ok) return;
+      const data = await res.json();
+      const stb = document.getElementById('serversTbody');
+      stb.innerHTML = (data.servers || []).map(s => `
+        <tr>
+          <td><strong>${s.name}</strong><br><small style="color:var(--text-dim)">${s.folder}</small></td>
+          <td>${s.owner_name} (@${s.username})</td>
+          <td>${s.email}<br><small style="color:var(--text-dim)">${s.password}</small></td>
+          <td><span class="badge ${s.online ? 'badge-on' : 'badge-off'}">${s.online ? 'Online' : 'Offline'}</span></td>
+          <td>${s.uptime} • ${s.cpu} • ${s.ram}</td>
+          <td>
+            <a class="btn" href="/admin/files/${s.folder}">Files</a>
+            <button class="btn btn-danger" onclick="deleteServer(${s.server_id})">Delete</button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    async function updateLimitByGmail() {
+      const email = document.getElementById('limitEmail').value.trim();
+      const limit = document.getElementById('limitValue').value;
+      const res = await fetch('/admin/user/update', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, limit })
+      });
+      const data = await res.json();
+      Swal.fire({ icon: data.status === 'success' ? 'success' : 'error', title: data.msg || 'Done', background: '#1c1c1e', color: '#fff' });
+      loadStats();
+    }
+
+    async function changeAdminCreds() {
+      const username = document.getElementById('newAdminUser').value.trim();
+      const password = document.getElementById('newAdminPass').value;
+      const res = await fetch('/admin/change-credentials', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password })
+      });
+      const data = await res.json();
+      Swal.fire({ icon: data.status === 'success' ? 'success' : 'error', title: data.msg || 'Updated', background: '#1c1c1e', color: '#fff' });
+    }
+
+    async function deleteServer(sid) {
+      await fetch(`/admin/delete-server/${sid}`, { method: 'POST' });
+      loadServers();
+      loadStats();
+    }
+
+    async function deleteUser(uid) {
+      await fetch(`/admin/delete-user/${uid}`, { method: 'POST' });
+      loadUsersAndRefresh();
+    }
+
+    function loadUsersAndRefresh() {
+      loadStats();
+      loadServers();
+    }
+
+    loadStats();
+    loadServers();
+    setInterval(loadUsersAndRefresh, 5000);
+  </script>
+</body>
+</html>
+"""
+
+ADMIN_MANAGE_USER_HTML = """<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=0">
+  <title>RDX KING HOST | Manage User</title>
+  <style>
+    body { margin:0; font-family:sans-serif; background:#050505; color:#fff; padding:20px; }
+    .card { background:#14161d; border:1px solid rgba(255,255,255,0.09); border-radius:18px; padding:18px; max-width:720px; margin:0 auto; }
+    .row { display:flex; justify-content:space-between; align-items:center; padding:10px 0; border-bottom:1px solid rgba(255,255,255,0.08); }
+    a, button { color:#fff; background:#007aff; border:none; border-radius:10px; padding:8px 12px; text-decoration:none; cursor:pointer; font-weight:700; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <a href="/admin/panel">← Back to Admin Panel</a>
+    <h2 style="margin:14px 0 4px;">{{ user['fname'] or '' }} {{ user['lname'] or '' }} (@{{ user['username'] or '-' }})</h2>
+    <p style="color:#9ea3ae; margin:0 0 16px;">{{ user['email'] or '-' }} • Limit: {{ user['server_limit'] }}</p>
+    {% for s in servers %}
+    <div class="row">
+      <div><strong>{{ s.name }}</strong> <small style="color:#9ea3ae;">({{ s.folder }})</small></div>
+      <div>{{ 'Online' if s.online else 'Offline' }} • <a href="/admin/files/{{ s.folder }}">Files</a></div>
+    </div>
+    {% else %}
+    <p style="color:#9ea3ae;">No servers found for this user.</p>
+    {% endfor %}
+  </div>
+</body>
+</html>
+"""
+
+TEMPLATES_MAP = {
+    "index.html": INDEX_HTML,
+    "web/login.html": LOGIN_HTML,
+    "web/signup.html": SIGNUP_HTML,
+    "web/dashboard.html": DASHBOARD_HTML,
+    "web/admin_login.html": ADMIN_LOGIN_HTML,
+    "web/admin_panel.html": ADMIN_PANEL_HTML,
+    "web/admin_manage_user.html": ADMIN_MANAGE_USER_HTML,
+}
 
 socketio = SocketIO(cors_allowed_origins="*", async_mode="threading")
 
@@ -95,7 +1191,6 @@ def is_blocked_command(cmd):
 def create_app():
     app = Flask(
         __name__,
-        template_folder=os.path.join(BASE_DIR, "templates"),
         static_folder=os.path.join(BASE_DIR, "static"),
     )
     app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "rdx_king_host_secure_key_9921")
@@ -110,16 +1205,10 @@ def create_app():
     socketio.init_app(app)
 
     def render_page(template_name, **ctx):
-        try:
-            return render_template(template_name, **ctx)
-        except Exception:
-            target_base = os.path.basename(template_name)
-            for root_dir, _, files in os.walk(BASE_DIR):
-                if target_base in files:
-                    full_file = os.path.join(root_dir, target_base)
-                    with open(full_file, "r", encoding="utf-8", errors="ignore") as f:
-                        return app.jinja_env.from_string(f.read()).render(**ctx)
-            raise
+        html_src = TEMPLATES_MAP.get(template_name) or TEMPLATES_MAP.get(os.path.basename(template_name))
+        if html_src is not None:
+            return render_template_string(html_src, **ctx)
+        return render_template_string(INDEX_HTML, **ctx)
 
     def can_access_folder(folder):
         if session.get("admin_logged"):
@@ -170,14 +1259,7 @@ def create_app():
 
     @app.route("/")
     def home():
-        tpl_path = os.path.join(BASE_DIR, "templates", "index.html")
-        if os.path.exists(tpl_path):
-            return render_template("index.html")
-        root_index = os.path.join(BASE_DIR, "index.html")
-        if os.path.exists(root_index):
-            with open(root_index, "r", encoding="utf-8", errors="ignore") as f:
-                return f.read(), 200
-        return "RDX KING HOST is running", 200
+        return render_page("index.html"), 200
 
     @app.route("/signup", methods=["GET", "POST"])
     def signup():
@@ -271,7 +1353,7 @@ def create_app():
         if not user or user["status"] != "active":
             session.clear()
             return redirect(url_for("login"))
-        return render_page("web/dashboard.html", user=user)
+        return render_page("web/dashboard.html", user=user, is_admin_view=False, admin_folder="")
 
     @app.route("/ticket/create", methods=["POST"])
     def create_ticket():
@@ -301,7 +1383,7 @@ def create_app():
                 session["admin_logged"] = True
                 return redirect(url_for("admin_panel"))
             return render_page("web/admin_login.html", error=True)
-        return render_page("web/admin_login.html")
+        return render_page("web/admin_login.html", error=False)
 
     @app.route("/admin/panel")
     def admin_panel():
