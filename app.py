@@ -36,7 +36,7 @@ INDEX_HTML = """<!doctype html>
     @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap');
     :root {
       --bg: #050505;
-      --card: rgba(20, 22, 29, 0.85);
+      --card: rgba(20, 22, 29, 0.86);
       --border: rgba(255, 255, 255, 0.09);
       --accent: #007aff;
       --text-main: #ffffff;
@@ -50,17 +50,16 @@ INDEX_HTML = """<!doctype html>
       color: var(--text-main);
       min-height: 100vh;
       display: flex;
-      flex-direction: column;
       justify-content: center;
       align-items: center;
       padding: 24px;
       text-align: center;
       background-image:
-        radial-gradient(circle at 20% 20%, rgba(0, 122, 255, 0.14), transparent 45%),
-        radial-gradient(circle at 80% 80%, rgba(112, 0, 255, 0.14), transparent 45%);
+        radial-gradient(circle at 20% 20%, rgba(0, 122, 255, 0.15), transparent 45%),
+        radial-gradient(circle at 80% 80%, rgba(112, 0, 255, 0.15), transparent 45%);
     }
     .hero {
-      max-width: 620px;
+      max-width: 640px;
       width: 100%;
       background: var(--card);
       border: 1px solid var(--border);
@@ -160,7 +159,7 @@ LOGIN_HTML = """<!DOCTYPE html>
             color: #fff; font-size: 16px; font-weight: 700; cursor: pointer; margin-top: 8px;
         }
         .lock-status-red {
-            margin-top: 10px;
+            margin-top: 12px;
             text-align: center;
             color: #ff3b30;
             font-size: 13px;
@@ -325,7 +324,7 @@ SIGNUP_HTML = """<!doctype html>
       font-weight: 800; font-size: 14px; margin-top: 10px; cursor: pointer;
     }
     .lock-status-red {
-      margin-top: 10px;
+      margin-top: 12px;
       text-align: center;
       color: #ff3b30;
       font-size: 13px;
