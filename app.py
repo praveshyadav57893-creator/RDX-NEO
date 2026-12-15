@@ -281,12 +281,17 @@ LOGIN_HTML = """<!DOCTYPE html>
             color: #fff; font-size: 16px; font-weight: 700; cursor: pointer; margin-top: 8px;
         }
         .lock-status-red {
-            margin-top: 12px;
+            margin-top: 14px;
+            padding: 10px 12px;
+            border-radius: 12px;
+            background: rgba(255, 59, 48, 0.14);
+            border: 1px solid rgba(255, 59, 48, 0.45);
             text-align: center;
             color: #ff3b30;
             font-size: 13px;
             font-weight: 800;
             line-height: 1.45;
+            display: none;
         }
         .footer-link { margin-top: 22px; font-size: 13px; color: var(--text-secondary); }
         .footer-link a { color: var(--accent); text-decoration: none; font-weight: 700; }
@@ -320,11 +325,13 @@ LOGIN_HTML = """<!DOCTYPE html>
     </div>
 
     <script>
-        const IS_MAINTENANCE = {{ 'true' if maintenance_mode else 'false' }};
+        let IS_MAINTENANCE = {{ 'true' if maintenance_mode else 'false' }};
         const DEFAULT_LOCK_MSG = {{ (lock_msg or 'अभी लॉगिन बंद है — यह RDX KING (Owner) की तरफ से लॉक किया गया है।') | tojson }};
 
         function showRedLockMessage(text) {
-            document.getElementById('lockMsg').textContent = text || DEFAULT_LOCK_MSG;
+            const box = document.getElementById('lockMsg');
+            box.textContent = text || DEFAULT_LOCK_MSG;
+            box.style.display = 'block';
         }
 
         function togglePassword() {
@@ -338,6 +345,12 @@ LOGIN_HTML = """<!DOCTYPE html>
                 icon.classList.replace('fa-eye', 'fa-eye-slash');
             }
         }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            if (IS_MAINTENANCE) {
+                showRedLockMessage(DEFAULT_LOCK_MSG);
+            }
+        });
 
         async function handleAuth(e) {
             e.preventDefault();
@@ -356,6 +369,7 @@ LOGIN_HTML = """<!DOCTYPE html>
                 const data = await response.json();
 
                 if (response.status === 503 || data.status === 'locked') {
+                    IS_MAINTENANCE = true;
                     showRedLockMessage(data.msg || DEFAULT_LOCK_MSG);
                     btn.disabled = false;
                     btn.innerText = 'Secure Sign In';
@@ -446,12 +460,17 @@ SIGNUP_HTML = """<!doctype html>
       font-weight: 800; font-size: 14px; margin-top: 10px; cursor: pointer;
     }
     .lock-status-red {
-      margin-top: 12px;
+      margin-top: 14px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: rgba(255, 59, 48, 0.14);
+      border: 1px solid rgba(255, 59, 48, 0.45);
       text-align: center;
       color: #ff3b30;
       font-size: 13px;
       font-weight: 800;
       line-height: 1.45;
+      display: none;
     }
     .footer-text { text-align: center; margin-top: 18px; font-size: 13px; color: var(--text-dim); }
     .footer-text a { color: var(--accent); text-decoration: none; font-weight: 700; }
@@ -511,11 +530,13 @@ SIGNUP_HTML = """<!doctype html>
 </div>
 
 <script>
-const IS_MAINTENANCE = {{ 'true' if maintenance_mode else 'false' }};
+let IS_MAINTENANCE = {{ 'true' if maintenance_mode else 'false' }};
 const DEFAULT_LOCK_MSG = {{ (lock_msg or 'अभी रजिस्टर बंद है — यह RDX KING (Owner) की तरफ से लॉक किया गया है।') | tojson }};
 
 function showRedLockMessage(text) {
-  document.getElementById('lockMsg').textContent = text || DEFAULT_LOCK_MSG;
+  const box = document.getElementById('lockMsg');
+  box.textContent = text || DEFAULT_LOCK_MSG;
+  box.style.display = 'block';
 }
 
 function updateFileName(input) {
@@ -525,6 +546,12 @@ function updateFileName(input) {
     label.style.color = '#fff';
   }
 }
+
+document.addEventListener('DOMContentLoaded', () => {
+  if (IS_MAINTENANCE) {
+    showRedLockMessage(DEFAULT_LOCK_MSG);
+  }
+});
 
 document.getElementById('signupForm').onsubmit = async (e) => {
   e.preventDefault();
@@ -544,6 +571,7 @@ document.getElementById('signupForm').onsubmit = async (e) => {
     const result = await res.json();
 
     if (res.status === 503 || result.status === 'locked') {
+      IS_MAINTENANCE = true;
       showRedLockMessage(result.msg || DEFAULT_LOCK_MSG);
       btn.innerText = orig;
       btn.disabled = false;
@@ -620,6 +648,9 @@ DASHBOARD_HTML = """<!doctype html>
     <span>RDX KING HOST</span>
   </div>
   <div style="display:flex; gap:10px;">
+    {% if is_admin_view %}
+    <button class="btn btn-gray" onclick="location.href='/admin/panel'"><i class="fas fa-arrow-left"></i> Admin</button>
+    {% endif %}
     <button class="btn btn-gray" onclick="location.href='/logout'"><i class="fas fa-sign-out-alt"></i></button>
   </div>
 </div>
@@ -693,9 +724,15 @@ DASHBOARD_HTML = """<!doctype html>
 </div>
 
 <script>
+const IS_ADMIN_VIEW = {{ 'true' if is_admin_view else 'false' }};
+const ADMIN_FOLDER = {{ (admin_folder or '') | tojson }};
 let curSrv = null, logItv = null, currentSubPath = "", editorInstance = null;
 
 async function loadSrv() {
+  if (IS_ADMIN_VIEW && ADMIN_FOLDER) {
+    openSrv({ name: ADMIN_FOLDER, folder: ADMIN_FOLDER });
+    return;
+  }
   const r = await fetch('/servers');
   const d = await r.json();
   const srvs = d.servers || [];
@@ -935,7 +972,7 @@ ADMIN_LOGIN_HTML = """<!doctype html>
     <h2>Admin Portal</h2>
     <p class="desc">RDX KING Authority Restricted Area</p>
 
-    <form method="POST" action="/admin-login" id="adminForm" onsubmit="handleAdminLogin()">
+    <form method="POST" id="adminForm" onsubmit="handleAdminLogin()">
       <div class="input-wrapper">
         <input name="username" placeholder="Admin Username" required>
         <i class="fas fa-user"></i>
@@ -1490,7 +1527,7 @@ def create_app():
 
     @app.route("/signup", methods=["GET", "POST"])
     def signup():
-        maint = is_maintenance_on() and not session.get("admin_logged")
+        maint = is_maintenance_on()
         if request.method == "POST":
             if maint:
                 return jsonify({"status": "locked", "msg": SIGNUP_LOCK_MSG}), 503
@@ -1534,7 +1571,7 @@ def create_app():
 
     @app.route("/login", methods=["GET", "POST"])
     def login():
-        maint = is_maintenance_on() and not session.get("admin_logged")
+        maint = is_maintenance_on()
         if request.method == "POST":
             if maint:
                 return jsonify({"status": "locked", "msg": LOGIN_LOCK_MSG}), 503
